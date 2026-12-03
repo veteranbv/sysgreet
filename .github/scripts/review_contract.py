@@ -101,7 +101,7 @@ ATTRIBUTION_RE = re.compile(
 _BOT_EMAIL_RE = re.compile(r"\[bot\]@users\.noreply\.github\.com$", re.IGNORECASE)
 ALLOWED_BOT_COMMITTERS = ("dependabot[bot]",)
 _DEPENDABOT_MANIFEST_FILES = frozenset(
-    {"uv.lock", "pyproject.toml", "package-lock.json", "package.json"}
+    {"uv.lock", "pyproject.toml", "package-lock.json", "package.json", "go.mod", "go.sum"}
 )
 _REQUIREMENTS_RE = re.compile(r"^requirements.*\.txt$")
 _DEV_GROUP_RE = re.compile(r"\b(dev(elopment)?[- ]dependencies)\b", re.IGNORECASE)
@@ -607,6 +607,23 @@ def _head_findings(snapshot: Snapshot, summary: _Summary | None, kind: Kind) -> 
     )
 
 
+def _head_summary_blocking(snapshot: Snapshot, summary: _Summary | None, kind: Kind) -> list[str]:
+    """Blocking summary defects on the current head, even without an owner request."""
+    entry = summary.state.get(kind) if summary else None
+    if not isinstance(entry, dict) or entry.get("commit_sha") != snapshot["head_sha"]:
+        return []
+    status = entry.get("status")
+    if status not in _STATUSES:
+        return ["summary_unknown_status"]
+    if status == "completed":
+        unresolved = entry.get("has_unresolved_findings")
+        if unresolved is True:
+            return ["unresolved_findings"]
+        if unresolved is not False:
+            return ["findings_unknown"]
+    return []
+
+
 def _is_docs_only_path(path: str) -> bool:
     if not path or path.startswith("/") or ".." in path.split("/"):
         return False
@@ -694,9 +711,13 @@ def evaluate(snapshot: Snapshot) -> Verdict:
             if completed is not None:
                 completions.append(completed)
             elif exemption is not None:
+                summary_blocks = _head_summary_blocking(snapshot, summary, kind)
                 if result.state == "findings" or _head_findings(snapshot, summary, kind):
                     required_complete = False
                     reasons.append(f"{kind}:unresolved_findings")
+                elif summary_blocks:
+                    required_complete = False
+                    reasons.extend(f"{kind}:{reason}" for reason in summary_blocks)
                 elif result.state == "blocked" and _ADVISORY_BLOCKING.intersection(result.reasons):
                     required_complete = False
                     reasons.extend(f"{kind}:{reason}" for reason in result.reasons)
