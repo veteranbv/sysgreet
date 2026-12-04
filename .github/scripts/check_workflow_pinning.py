@@ -21,6 +21,7 @@ USES_KEY: Final = re.compile(r"(?:^|[-{,])\s*(?:uses|'uses'|\"uses\")\s*:\s*(.+)
 LOCAL_USES_PREFIXES: Final = ("./", "../")
 NON_GITHUB_ACTION_PREFIXES: Final = ("docker://",)
 TRUSTED_GATE_WORKFLOW: Final = "review-gate-trusted.yml"
+TRUSTED_PRT_WORKFLOWS: Final = frozenset({TRUSTED_GATE_WORKFLOW, "dependabot-auto-merge.yml"})
 GATED_EVENT: Final = "pull_request_target"
 TOP_LEVEL_ON: Final = re.compile(r"^(?:on|'on'|\"on\")\s*:(.*)$")
 GATED_EVENT_NAME: Final = re.compile(r"(?<![\w-])pull_request_target(?![\w-])")
@@ -76,9 +77,9 @@ def scan_workflows(workflows_dir: Path) -> list[Violation]:
     violations: list[Violation] = []
     for workflow_path in workflow_files(workflows_dir):
         text = workflow_path.read_text(encoding="utf-8")
-        if workflow_path.name != TRUSTED_GATE_WORKFLOW:
+        if workflow_path.name not in TRUSTED_PRT_WORKFLOWS:
             violations.extend(
-                Violation(workflow_path, line, GATED_EVENT, f"only {TRUSTED_GATE_WORKFLOW} may run on it")
+                Violation(workflow_path, line, GATED_EVENT, f"only {', '.join(sorted(TRUSTED_PRT_WORKFLOWS))} may run on it")
                 for line in gated_event_lines(text)
             )
         for line_number, line in enumerate(text.splitlines(), start=1):
