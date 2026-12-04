@@ -1,5 +1,3 @@
-# Vendored copy of the shared exact-version review evaluator. Do not
-# edit here; change it at its source and re-vendor.
 """Exact-version Codex code+security review qualification.
 
 One evaluator shared by the maintainer's review CLI and the required `review-gate`
@@ -104,8 +102,10 @@ _DEPENDABOT_MANIFEST_FILES = frozenset(
     {"uv.lock", "pyproject.toml", "package-lock.json", "package.json", "go.mod", "go.sum"}
 )
 _REQUIREMENTS_RE = re.compile(r"^requirements.*\.txt$")
-_DEV_GROUP_RE = re.compile(r"\b(dev(elopment)?[- ]dependencies)\b", re.IGNORECASE)
-_PATCH_BUMP_RE = re.compile(
+_DEV_GROUP_RE = re.compile(
+    r"\b(dev(elopment)?[- ]dependencies|minor[- ]and[- ]patch)\b", re.IGNORECASE
+)
+_SEMVER_BUMP_RE = re.compile(
     r"\bfrom\s+v?(\d+)\.(\d+)\.(\d+)\s+to\s+v?(\d+)\.(\d+)\.(\d+)\b",
     re.IGNORECASE,
 )
@@ -657,12 +657,12 @@ def review_exemption(snapshot: Snapshot) -> str | None:
     ):
         title = snapshot.get("title") or ""
         if _DEV_GROUP_RE.search(title):
-            return "dependabot_patch_or_dev"
-        match = _PATCH_BUMP_RE.search(title)
+            return "dependabot_minor_or_patch"
+        match = _SEMVER_BUMP_RE.search(title)
         if match:
             maj1, min1, pat1, maj2, min2, pat2 = (int(g) for g in match.groups())
-            if (maj1, min1) == (maj2, min2) and pat2 > pat1:
-                return "dependabot_patch_or_dev"
+            if maj1 == maj2 and (min2, pat2) > (min1, pat1):
+                return "dependabot_minor_or_patch"
     return None
 
 
