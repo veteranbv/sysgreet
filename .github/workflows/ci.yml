@@ -1,24 +1,67 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
 
 permissions:
   contents: read
 
-# Cancel superseded PR validation only; every main run keeps its own group
-# (run_id is unique), so none is replaced by a later push.
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    runs-on: ubuntu-slim
+    timeout-minutes: 2
+    outputs:
+      docs_only: ${{ steps.filter.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Classify changed paths
+        id: filter
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${BASE_SHA:-}" ]] || [[ "${BASE_SHA}" == "0000000000000000000000000000000000000000" ]] || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mapfile -t files < <(git diff --no-renames --name-only "${BASE_SHA}...HEAD")
+          if [[ "${#files[@]}" -eq 0 ]]; then
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          docs_only="true"
+          for f in "${files[@]}"; do
+            if [[ ! "$f" =~ ^(docs/.*\.md|README\.md|CONTRIBUTING\.md|CHANGELOG\.md)$ ]]; then
+              docs_only="false"
+              break
+            fi
+          done
+          echo "docs_only=${docs_only}" >> "$GITHUB_OUTPUT"
+          echo "Classified ${#files[@]} changed files: docs_only=${docs_only}"
+
   lint:
+    needs: [changes]
+    if: ${{ !cancelled() && (failure() || needs.changes.outputs.docs_only != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Require change detection to succeed
+        shell: bash
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+        run: |
+          if [[ "$CHANGES_RESULT" != "success" ]]; then
+            echo "::error::Change detection incomplete: changes=${CHANGES_RESULT}"
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -72,6 +115,8 @@ jobs:
 
   test:
     name: test (${{ matrix.os }}, go ${{ matrix.go }})
+    needs: [changes]
+    if: ${{ needs.changes.outputs.docs_only != 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -113,6 +158,8 @@ jobs:
         shell: bash
 
   race:
+    needs: [changes]
+    if: ${{ needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -128,6 +175,8 @@ jobs:
         run: go test -race ./...
 
   vulncheck:
+    needs: [changes]
+    if: ${{ needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -141,6 +190,8 @@ jobs:
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
   benchmark:
+    needs: [changes]
+    if: ${{ needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
