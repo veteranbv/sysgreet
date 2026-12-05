@@ -130,21 +130,12 @@ func (p Providers) Gather(ctx context.Context) Snapshot {
 	ctx, cancel := context.WithTimeout(ctx, gatherTimeout)
 	defer cancel()
 
-	// Each collector sends an apply function; the snapshot is only ever
-	// touched from this goroutine, so an abandoned straggler cannot race
-	// the caller. The channel is buffered so stragglers finish into it
-	// instead of leaking blocked forever.
-	results := make(chan func(*Snapshot), 5)
-	launched := 0
-	launch := func(fn func() func(*Snapshot)) {
-		launched++
-		go func() {
-			results <- fn()
-		}()
-	}
+	type apply func(*Snapshot)
+	var jobs []func() apply
+	add := func(fn func() apply) { jobs = append(jobs, fn) }
 
 	if p.System != nil {
-		launch(func() func(*Snapshot) {
+		add(func() apply {
 			sys, err := p.System.CollectSystem(ctx)
 			if err != nil {
 				recordError("system", err)
@@ -154,7 +145,7 @@ func (p Providers) Gather(ctx context.Context) Snapshot {
 		})
 	}
 	if p.Network != nil {
-		launch(func() func(*Snapshot) {
+		add(func() apply {
 			netInfo, err := p.Network.CollectNetwork(ctx)
 			if err != nil {
 				recordError("network", err)
@@ -164,7 +155,7 @@ func (p Providers) Gather(ctx context.Context) Snapshot {
 		})
 	}
 	if p.Resources != nil {
-		launch(func() func(*Snapshot) {
+		add(func() apply {
 			res, err := p.Resources.CollectResources(ctx)
 			if err != nil {
 				recordError("resources", err)
@@ -174,7 +165,7 @@ func (p Providers) Gather(ctx context.Context) Snapshot {
 		})
 	}
 	if p.Session != nil {
-		launch(func() func(*Snapshot) {
+		add(func() apply {
 			session, err := p.Session.CollectSession(ctx)
 			if err != nil {
 				recordError("session", err)
@@ -184,7 +175,7 @@ func (p Providers) Gather(ctx context.Context) Snapshot {
 		})
 	}
 	if p.LastLogin != nil {
-		launch(func() func(*Snapshot) {
+		add(func() apply {
 			last, err := p.LastLogin.CollectLastLogin(ctx)
 			if err != nil {
 				recordError("last_login", err)
@@ -194,12 +185,17 @@ func (p Providers) Gather(ctx context.Context) Snapshot {
 		})
 	}
 
+	results := make(chan apply, len(jobs))
+	for _, job := range jobs {
+		go func() { results <- job() }()
+	}
+
 	var snap Snapshot
-	for i := 0; i < launched; i++ {
+	for range jobs {
 		select {
-		case apply := <-results:
-			if apply != nil {
-				apply(&snap)
+		case fn := <-results:
+			if fn != nil {
+				fn(&snap)
 			}
 		case <-ctx.Done():
 			recordError("gather", ctx.Err())
