@@ -126,65 +126,13 @@ type Providers struct {
 // used and the rest is abandoned, so a stuck collector can never delay a
 // login even if it ignores context cancellation. Missing collectors and
 // failures are tolerated to allow graceful degradation.
+type apply func(*Snapshot)
+
 func (p Providers) Gather(ctx context.Context) Snapshot {
 	ctx, cancel := context.WithTimeout(ctx, gatherTimeout)
 	defer cancel()
 
-	type apply func(*Snapshot)
-	var jobs []func() apply
-	add := func(fn func() apply) { jobs = append(jobs, fn) }
-
-	if p.System != nil {
-		add(func() apply {
-			sys, err := p.System.CollectSystem(ctx)
-			if err != nil {
-				recordError("system", err)
-				return nil
-			}
-			return func(s *Snapshot) { s.System = sys }
-		})
-	}
-	if p.Network != nil {
-		add(func() apply {
-			netInfo, err := p.Network.CollectNetwork(ctx)
-			if err != nil {
-				recordError("network", err)
-				return nil
-			}
-			return func(s *Snapshot) { s.Network = netInfo }
-		})
-	}
-	if p.Resources != nil {
-		add(func() apply {
-			res, err := p.Resources.CollectResources(ctx)
-			if err != nil {
-				recordError("resources", err)
-				return nil
-			}
-			return func(s *Snapshot) { s.Resources = res }
-		})
-	}
-	if p.Session != nil {
-		add(func() apply {
-			session, err := p.Session.CollectSession(ctx)
-			if err != nil {
-				recordError("session", err)
-				return nil
-			}
-			return func(s *Snapshot) { s.Session = session }
-		})
-	}
-	if p.LastLogin != nil {
-		add(func() apply {
-			last, err := p.LastLogin.CollectLastLogin(ctx)
-			if err != nil {
-				recordError("last_login", err)
-				return nil
-			}
-			return func(s *Snapshot) { s.LastLogin = last }
-		})
-	}
-
+	jobs := p.jobs(ctx)
 	results := make(chan apply, len(jobs))
 	for _, job := range jobs {
 		go func() { results <- job() }()
@@ -203,6 +151,52 @@ func (p Providers) Gather(ctx context.Context) Snapshot {
 		}
 	}
 	return snap
+}
+
+func (p Providers) jobs(ctx context.Context) []func() apply {
+	var jobs []func() apply
+	if c := p.System; c != nil {
+		jobs = append(jobs, report("system", func() (apply, error) {
+			sys, err := c.CollectSystem(ctx)
+			return func(s *Snapshot) { s.System = sys }, err
+		}))
+	}
+	if c := p.Network; c != nil {
+		jobs = append(jobs, report("network", func() (apply, error) {
+			netInfo, err := c.CollectNetwork(ctx)
+			return func(s *Snapshot) { s.Network = netInfo }, err
+		}))
+	}
+	if c := p.Resources; c != nil {
+		jobs = append(jobs, report("resources", func() (apply, error) {
+			res, err := c.CollectResources(ctx)
+			return func(s *Snapshot) { s.Resources = res }, err
+		}))
+	}
+	if c := p.Session; c != nil {
+		jobs = append(jobs, report("session", func() (apply, error) {
+			session, err := c.CollectSession(ctx)
+			return func(s *Snapshot) { s.Session = session }, err
+		}))
+	}
+	if c := p.LastLogin; c != nil {
+		jobs = append(jobs, report("last_login", func() (apply, error) {
+			last, err := c.CollectLastLogin(ctx)
+			return func(s *Snapshot) { s.LastLogin = last }, err
+		}))
+	}
+	return jobs
+}
+
+func report(name string, collect func() (apply, error)) func() apply {
+	return func() apply {
+		fn, err := collect()
+		if err != nil {
+			recordError(name, err)
+			return nil
+		}
+		return fn
+	}
 }
 
 // DemoSnapshot returns a realistic demo snapshot for screenshots and testing.
