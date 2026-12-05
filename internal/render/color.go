@@ -18,8 +18,3 @@ func NewColorizer(profile terminal.Profile) Colorizer {
 func (c Colorizer) Wrap(color, text string) string {
 	return terminal.Wrap(c.profile, color, text)
 }
-
-// Strip removes ANSI escape sequences from a string.
-func Strip(input string) string {
-	return terminal.Strip(input)
-}

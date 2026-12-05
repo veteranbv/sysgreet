@@ -52,7 +52,7 @@ func plain(t *testing.T, width int) string {
 func assertFits(t *testing.T, out string, width int) {
 	t.Helper()
 	for _, line := range strings.Split(out, "\n") {
-		if n := terminal.DisplayWidth(terminal.Strip(line)); width > 0 && n > width {
+		if n := terminal.DisplayWidth(line); width > 0 && n > width {
 			t.Errorf("line exceeds width %d (%d): %q", width, n, line)
 		}
 	}

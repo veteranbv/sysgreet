@@ -80,10 +80,3 @@ func TestColorizer_Wrap(t *testing.T) {
 		})
 	}
 }
-
-func TestStrip(t *testing.T) {
-	input := "\033[31mRED\033[0m and \033[32mGREEN\033[0m"
-	if got := Strip(input); got != "RED and GREEN" {
-		t.Errorf("Strip(%q) = %q", input, got)
-	}
-}

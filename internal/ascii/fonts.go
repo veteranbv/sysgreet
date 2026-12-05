@@ -263,7 +263,7 @@ func (r *Renderer) plainHeader(name, fullText string, opts RenderOptions) Art {
 		Text:      line,
 		Font:      plainFont,
 		Color:     color,
-		Width:     terminal.DisplayWidth(terminal.Strip(line)),
+		Width:     terminal.DisplayWidth(line),
 		Shortened: name != fullText,
 	}
 }

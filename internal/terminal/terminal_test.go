@@ -152,6 +152,31 @@ func TestDisplayWidth(t *testing.T) {
 	}
 }
 
+func TestDisplayWidthIgnoresEscapes(t *testing.T) {
+	s := "\033[31m日本語\033[0m"
+	if got := DisplayWidth(s); got != 6 {
+		t.Fatalf("DisplayWidth(%q) = %d, want 6", s, got)
+	}
+}
+
+func TestClipKeepsColorWhenVisibleTextFits(t *testing.T) {
+	s := "\033[31mhi\033[0m"
+	if got := Clip(s, 5); got != s {
+		t.Fatalf("Clip(%q, 5) = %q, want the colored string", s, got)
+	}
+}
+
+func TestClipDropsColorWhenVisibleTextOverflows(t *testing.T) {
+	s := "\033[31mhello\033[0m"
+	got := Clip(s, 4)
+	if got != "hel…" {
+		t.Fatalf("Clip(%q, 4) = %q, want %q", s, got, "hel…")
+	}
+	if DisplayWidth(got) > 4 {
+		t.Fatalf("Clip occupies %d columns", DisplayWidth(got))
+	}
+}
+
 func TestClip(t *testing.T) {
 	tests := []struct {
 		in    string
