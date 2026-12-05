@@ -94,7 +94,7 @@ func TestRendererFitsWithinMaxWidth(t *testing.T) {
 			t.Errorf("width %d: art is %d columns wide", width, art.Width)
 		}
 		for _, line := range strings.Split(art.Text, "\n") {
-			if n := len([]rune(terminal.Strip(line))); n > width {
+			if n := terminal.DisplayWidth(line); n > width {
 				t.Errorf("width %d: line overflows at %d columns: %q", width, n, line)
 			}
 		}
@@ -281,6 +281,29 @@ func TestLerpStops(t *testing.T) {
 	white, _ := terminal.RGB("white")
 	if end != white {
 		t.Errorf("t=1 should equal last stop, got %v want %v", end, white)
+	}
+}
+
+func TestRendererClipsWideTextByColumns(t *testing.T) {
+	r := mustRenderer(t)
+	// Four wide characters occupy 8 columns. Clipping to 5 by rune count
+	// keeps all four (8 columns) plus an ellipsis and overflows.
+	const width = 5
+	art, err := r.Render("日本語語", RenderOptions{
+		MaxWidth:   width,
+		Monochrome: true,
+		Profile:    terminal.ProfileNoColor,
+	})
+	if err != nil {
+		t.Fatalf("Render() error = %v", err)
+	}
+	if art.Width > width {
+		t.Errorf("art width %d exceeds %d", art.Width, width)
+	}
+	for _, line := range strings.Split(art.Text, "\n") {
+		if n := terminal.DisplayWidth(line); n > width {
+			t.Errorf("line occupies %d columns at width %d: %q", n, width, line)
+		}
 	}
 }
 

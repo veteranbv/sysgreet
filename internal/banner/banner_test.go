@@ -378,8 +378,8 @@ func TestBanner_buildHeaderRespectsEnvWidth(t *testing.T) {
 	header := b.buildHeader(snap, config.Default(), terminal.Env{Width: 40})
 
 	for _, line := range strings.Split(header.Art, "\n") {
-		if n := len([]rune(line)); n > 40 {
-			t.Errorf("art line exceeds env width 40 (%d): %q", n, line)
+		if n := terminal.DisplayWidth(line); n > 40 {
+			t.Errorf("art line exceeds env width 40 (%d columns): %q", n, line)
 		}
 	}
 }
