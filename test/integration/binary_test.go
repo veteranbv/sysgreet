@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/veteranbv/sysgreet/internal/terminal"
 )
 
 func TestBinaryExecution(t *testing.T) {
@@ -299,7 +301,7 @@ func TestBinaryWidthNeverOverflows(t *testing.T) {
 		}
 		limit, _ := strconv.Atoi(width)
 		for _, line := range strings.Split(string(output), "\n") {
-			if n := len([]rune(line)); n > limit {
+			if n := terminal.DisplayWidth(terminal.Strip(line)); n > limit {
 				t.Errorf("--width %s: line has %d columns: %q", width, n, line)
 			}
 		}
