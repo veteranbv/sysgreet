@@ -242,7 +242,7 @@ func (r Renderer) renderRow(row []block) []string {
 			}
 			sb.WriteString(cell)
 			if i < len(cols)-1 {
-				pad := widths[i] - terminal.DisplayWidth(terminal.Strip(cell)) + columnGap
+				pad := widths[i] - terminal.DisplayWidth(cell) + columnGap
 				sb.WriteString(strings.Repeat(" ", pad))
 			}
 		}
