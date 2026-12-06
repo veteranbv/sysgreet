@@ -121,13 +121,13 @@ type Providers struct {
 	LastLogin LastLoginCollector
 }
 
+type apply func(*Snapshot)
+
 // Gather builds a Snapshot using the configured providers. Collectors run
 // concurrently and share a single deadline; whatever has finished by then is
 // used and the rest is abandoned, so a stuck collector can never delay a
 // login even if it ignores context cancellation. Missing collectors and
 // failures are tolerated to allow graceful degradation.
-type apply func(*Snapshot)
-
 func (p Providers) Gather(ctx context.Context) Snapshot {
 	ctx, cancel := context.WithTimeout(ctx, gatherTimeout)
 	defer cancel()
