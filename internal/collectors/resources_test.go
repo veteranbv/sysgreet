@@ -65,6 +65,58 @@ func TestGatherRunsCollectorsConcurrently(t *testing.T) {
 	})
 }
 
+func TestGatherAllStragglersDrain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		// Every collector blocks past the deadline. Each one must still be
+		// able to deliver after Gather returns. A result buffer smaller
+		// than the number of collectors leaves a goroutine blocked, and
+		// synctest fails the bubble.
+		start := time.Now()
+		snap := (Providers{
+			System:    hanger{},
+			Network:   hanger{},
+			Resources: hanger{},
+			Session:   hanger{},
+			LastLogin: hanger{},
+		}).Gather(context.Background())
+		if elapsed := time.Since(start); elapsed != gatherTimeout {
+			t.Errorf("Gather took %v; want exactly the %v deadline", elapsed, gatherTimeout)
+		}
+		if snap.System.Hostname != "" || snap.Network.Primary != nil || snap.Session.RemoteAddr != "" || snap.LastLogin != nil {
+			t.Errorf("stragglers applied after the deadline: %+v", snap)
+		}
+		time.Sleep(time.Minute)
+		synctest.Wait()
+	})
+}
+
+type hanger struct{}
+
+func (hanger) CollectSystem(context.Context) (SystemInfo, error) {
+	time.Sleep(10 * time.Second)
+	return SystemInfo{Hostname: "late"}, nil
+}
+
+func (hanger) CollectNetwork(context.Context) (NetworkInfo, error) {
+	time.Sleep(10 * time.Second)
+	return NetworkInfo{Primary: &Address{IP: "10.0.0.1"}}, nil
+}
+
+func (hanger) CollectResources(context.Context) (ResourceInfo, error) {
+	time.Sleep(10 * time.Second)
+	return ResourceInfo{}, nil
+}
+
+func (hanger) CollectSession(context.Context) (SessionInfo, error) {
+	time.Sleep(10 * time.Second)
+	return SessionInfo{RemoteAddr: "203.0.113.9"}, nil
+}
+
+func (hanger) CollectLastLogin(context.Context) (*LastLoginInfo, error) {
+	time.Sleep(10 * time.Second)
+	return &LastLoginInfo{}, nil
+}
+
 func TestGatherToleratesHangingCollector(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		// One collector blocks without honoring ctx; the others finish.

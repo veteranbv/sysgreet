@@ -121,6 +121,8 @@ type Providers struct {
 	LastLogin LastLoginCollector
 }
 
+type apply func(*Snapshot)
+
 // Gather builds a Snapshot using the configured providers. Collectors run
 // concurrently and share a single deadline; whatever has finished by then is
 // used and the rest is abandoned, so a stuck collector can never delay a
@@ -130,76 +132,18 @@ func (p Providers) Gather(ctx context.Context) Snapshot {
 	ctx, cancel := context.WithTimeout(ctx, gatherTimeout)
 	defer cancel()
 
-	// Each collector sends an apply function; the snapshot is only ever
-	// touched from this goroutine, so an abandoned straggler cannot race
-	// the caller. The channel is buffered so stragglers finish into it
-	// instead of leaking blocked forever.
-	results := make(chan func(*Snapshot), 5)
-	launched := 0
-	launch := func(fn func() func(*Snapshot)) {
-		launched++
-		go func() {
-			results <- fn()
-		}()
-	}
-
-	if p.System != nil {
-		launch(func() func(*Snapshot) {
-			sys, err := p.System.CollectSystem(ctx)
-			if err != nil {
-				recordError("system", err)
-				return nil
-			}
-			return func(s *Snapshot) { s.System = sys }
-		})
-	}
-	if p.Network != nil {
-		launch(func() func(*Snapshot) {
-			netInfo, err := p.Network.CollectNetwork(ctx)
-			if err != nil {
-				recordError("network", err)
-				return nil
-			}
-			return func(s *Snapshot) { s.Network = netInfo }
-		})
-	}
-	if p.Resources != nil {
-		launch(func() func(*Snapshot) {
-			res, err := p.Resources.CollectResources(ctx)
-			if err != nil {
-				recordError("resources", err)
-				return nil
-			}
-			return func(s *Snapshot) { s.Resources = res }
-		})
-	}
-	if p.Session != nil {
-		launch(func() func(*Snapshot) {
-			session, err := p.Session.CollectSession(ctx)
-			if err != nil {
-				recordError("session", err)
-				return nil
-			}
-			return func(s *Snapshot) { s.Session = session }
-		})
-	}
-	if p.LastLogin != nil {
-		launch(func() func(*Snapshot) {
-			last, err := p.LastLogin.CollectLastLogin(ctx)
-			if err != nil {
-				recordError("last_login", err)
-				return nil
-			}
-			return func(s *Snapshot) { s.LastLogin = last }
-		})
+	jobs := p.jobs(ctx)
+	results := make(chan apply, len(jobs))
+	for _, job := range jobs {
+		go func() { results <- job() }()
 	}
 
 	var snap Snapshot
-	for i := 0; i < launched; i++ {
+	for range jobs {
 		select {
-		case apply := <-results:
-			if apply != nil {
-				apply(&snap)
+		case fn := <-results:
+			if fn != nil {
+				fn(&snap)
 			}
 		case <-ctx.Done():
 			recordError("gather", ctx.Err())
@@ -207,6 +151,52 @@ func (p Providers) Gather(ctx context.Context) Snapshot {
 		}
 	}
 	return snap
+}
+
+func (p Providers) jobs(ctx context.Context) []func() apply {
+	var jobs []func() apply
+	if c := p.System; c != nil {
+		jobs = append(jobs, report("system", func() (apply, error) {
+			sys, err := c.CollectSystem(ctx)
+			return func(s *Snapshot) { s.System = sys }, err
+		}))
+	}
+	if c := p.Network; c != nil {
+		jobs = append(jobs, report("network", func() (apply, error) {
+			netInfo, err := c.CollectNetwork(ctx)
+			return func(s *Snapshot) { s.Network = netInfo }, err
+		}))
+	}
+	if c := p.Resources; c != nil {
+		jobs = append(jobs, report("resources", func() (apply, error) {
+			res, err := c.CollectResources(ctx)
+			return func(s *Snapshot) { s.Resources = res }, err
+		}))
+	}
+	if c := p.Session; c != nil {
+		jobs = append(jobs, report("session", func() (apply, error) {
+			session, err := c.CollectSession(ctx)
+			return func(s *Snapshot) { s.Session = session }, err
+		}))
+	}
+	if c := p.LastLogin; c != nil {
+		jobs = append(jobs, report("last_login", func() (apply, error) {
+			last, err := c.CollectLastLogin(ctx)
+			return func(s *Snapshot) { s.LastLogin = last }, err
+		}))
+	}
+	return jobs
+}
+
+func report(name string, collect func() (apply, error)) func() apply {
+	return func() apply {
+		fn, err := collect()
+		if err != nil {
+			recordError(name, err)
+			return nil
+		}
+		return fn
+	}
 }
 
 // DemoSnapshot returns a realistic demo snapshot for screenshots and testing.

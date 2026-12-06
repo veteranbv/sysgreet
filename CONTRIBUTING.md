@@ -252,8 +252,7 @@ Sysgreet has strict performance requirements:
 When adding new collectors or features, ensure they don't violate these constraints.
 
 Collectors run concurrently inside `Providers.Gather` under a shared 250 ms
-deadline, so honor the `context.Context` you receive — a collector that
-ignores cancellation can still delay a login.
+deadline, so honor the `context.Context` you receive.
 
 ## Output Rules
 
