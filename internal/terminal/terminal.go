@@ -180,9 +180,12 @@ func RuneWidth(r rune) int {
 	return 1
 }
 
-// DisplayWidth returns the terminal column count of s, which must not
-// contain escape sequences (Strip first if it might).
+// DisplayWidth returns the terminal column count of s. ANSI escape
+// sequences do not count.
 func DisplayWidth(s string) int {
+	if strings.IndexByte(s, '\033') >= 0 {
+		s = Strip(s)
+	}
 	width := 0
 	for _, r := range s {
 		width += RuneWidth(r)
@@ -191,23 +194,32 @@ func DisplayWidth(s string) int {
 }
 
 // Clip truncates s to at most width display columns, marking dropped
-// content with an ellipsis. s must not contain escape sequences.
+// content with an ellipsis. Escape sequences do not count toward width.
+// When the visible text already fits, s is returned unchanged. When it
+// must be cut, the result is plain text.
 func Clip(s string, width int) string {
-	if width <= 0 || DisplayWidth(s) <= width {
+	if width <= 0 {
+		return s
+	}
+	visible := s
+	if strings.IndexByte(s, '\033') >= 0 {
+		visible = Strip(s)
+	}
+	if DisplayWidth(visible) <= width {
 		return s
 	}
 	if width == 1 {
 		return "…"
 	}
 	cols := 0
-	for i, r := range s {
+	for i, r := range visible {
 		rw := RuneWidth(r)
 		if cols+rw > width-1 {
-			return s[:i] + "…"
+			return visible[:i] + "…"
 		}
 		cols += rw
 	}
-	return s
+	return visible
 }
 
 // Strip removes ANSI CSI escape sequences from a string.
