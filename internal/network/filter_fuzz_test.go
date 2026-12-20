@@ -16,6 +16,7 @@ func FuzzSelectAddresses(f *testing.F) {
 	f.Add("eth0|up|fe80::1/64,2001:db8::42/64;em0|up|192.0.2.5/24", "", 1)
 	f.Add("eth0|up|not-an-ip,::/128,ff02::1/16,::1/128", "bad-route", 0)
 	f.Add("eth0|up|192.0.2.1/24;eth1|up|192.0.2.2/24;eth2|up|192.0.2.3/24", "192.0.2.1", -1)
+	f.Add("eth0|up|192.0.2.1/24;eth0|up|192.0.2.2/24", "", 3)
 
 	f.Fuzz(func(t *testing.T, spec, routeRaw string, maxAdditional int) {
 		if len(spec) > 1024 {
@@ -49,9 +50,14 @@ func FuzzSelectAddresses(f *testing.F) {
 			}
 		}
 
-		// Every additional entry must come from a valid non-virtual, non-loopback,
+		// Every additional entry must come from a distinct, non-virtual, non-loopback,
 		// usable unicast IP, sorted in non-decreasing rank order.
+		seenAdditional := make(map[string]struct{}, len(additional))
 		for i, a := range additional {
+			if _, dup := seenAdditional[a.Interface]; dup {
+				t.Fatalf("additional[%d] repeats interface %q: %+v", i, a.Interface, additional)
+			}
+			seenAdditional[a.Interface] = struct{}{}
 			ip := net.ParseIP(a.IP)
 			if ip == nil {
 				t.Fatalf("additional[%d] has unparseable IP %q", i, a.IP)
@@ -105,21 +111,27 @@ func parseFuzzStats(spec string) []gnet.InterfaceStat {
 		entries = entries[:16]
 	}
 	stats := make([]gnet.InterfaceStat, 0, len(entries))
+	byName := make(map[string]int, len(entries))
 	for _, entry := range entries {
 		parts := strings.SplitN(entry, "|", 3)
 		if len(parts) < 3 {
 			continue
 		}
-		stat := gnet.InterfaceStat{Name: parts[0]}
+		name := parts[0]
+		idx, exists := byName[name]
+		if !exists {
+			idx = len(stats)
+			byName[name] = idx
+			stats = append(stats, gnet.InterfaceStat{Name: name})
+		}
 		if parts[1] != "" {
-			stat.Flags = strings.Split(parts[1], ",")
+			stats[idx].Flags = append(stats[idx].Flags, strings.Split(parts[1], ",")...)
 		}
 		if parts[2] != "" {
 			for _, raw := range strings.Split(parts[2], ",") {
-				stat.Addrs = append(stat.Addrs, gnet.InterfaceAddr{Addr: raw})
+				stats[idx].Addrs = append(stats[idx].Addrs, gnet.InterfaceAddr{Addr: raw})
 			}
 		}
-		stats = append(stats, stat)
 	}
 	return stats
 }
