@@ -90,7 +90,7 @@ func preferredIP(stat gnet.InterfaceStat) string {
 	var v6 string
 	for _, a := range stat.Addrs {
 		ip := addrIP(a.Addr)
-		if ip == nil || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
+		if ip == nil || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() || ip.IsMulticast() {
 			continue
 		}
 		if ip.To4() != nil {

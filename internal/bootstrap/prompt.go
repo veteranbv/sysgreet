@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -33,11 +34,12 @@ func PromptForOverwrite(ioCfg IO, path string) (PromptOutcome, error) {
 	for {
 		fmt.Fprint(writer, "Selection [K/O/C]: ")
 		line, err := reader.ReadString('\n')
-		if err != nil {
-			if err == io.EOF {
-				return PromptOutcome{Decision: PromptCancel}, nil
-			}
+		eof := errors.Is(err, io.EOF)
+		if err != nil && !eof {
 			return PromptOutcome{}, fmt.Errorf("prompt read: %w", err)
+		}
+		if eof && line == "" {
+			return PromptOutcome{Decision: PromptCancel}, nil
 		}
 		choice := strings.ToLower(strings.TrimSpace(line))
 		if choice == "k" || choice == "keep" {
@@ -50,5 +52,8 @@ func PromptForOverwrite(ioCfg IO, path string) (PromptOutcome, error) {
 			return PromptOutcome{Decision: PromptCancel}, nil
 		}
 		fmt.Fprintln(writer, "Invalid selection. Please choose K, O, or C.")
+		if eof {
+			return PromptOutcome{Decision: PromptCancel}, nil
+		}
 	}
 }

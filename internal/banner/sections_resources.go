@@ -42,26 +42,38 @@ func (ResourceSectionBuilder) Build(snap collectors.Snapshot, cfg config.Config)
 	if cpu := snap.Resources.CPU; cfg.Display.Load {
 		switch cpu.Mode {
 		case "usage":
-			frac := cpu.Usage / 100
-			items = append(items, Item{
-				Label: "CPU",
-				Value: fmt.Sprintf("%.0f%%", cpu.Usage),
-				Meter: meter(frac),
-				Level: levelFor(frac),
-			})
-			data["cpu_usage_percent"] = cpu.Usage
+			if isFinite(cpu.Usage) {
+				frac := cpu.Usage / 100
+				items = append(items, Item{
+					Label: "CPU",
+					Value: fmt.Sprintf("%.0f%%", cpu.Usage),
+					Meter: meter(frac),
+					Level: levelFor(frac),
+				})
+				data["cpu_usage_percent"] = cpu.Usage
+			}
 		case "load":
-			items = append(items, loadItem(cpu))
-			data["cpu_load_1"] = cpu.Load1
-			data["cpu_load_5"] = cpu.Load5
-			data["cpu_load_15"] = cpu.Load15
-			if cpu.Cores > 0 {
-				data["cpu_cores"] = cpu.Cores
+			if isFinite(cpu.Load1) {
+				items = append(items, loadItem(cpu))
+				data["cpu_load_1"] = cpu.Load1
+				if isFinite(cpu.Load5) {
+					data["cpu_load_5"] = cpu.Load5
+				}
+				if isFinite(cpu.Load15) {
+					data["cpu_load_15"] = cpu.Load15
+				}
+				if cpu.Cores > 0 {
+					data["cpu_cores"] = cpu.Cores
+				}
 			}
 		}
 	}
 
 	return newSection("resources", "Resources", items, data)
+}
+
+func isFinite(v float64) bool {
+	return !math.IsNaN(v) && !math.IsInf(v, 0)
 }
 
 func usageItem(label string, used, total uint64) Item {

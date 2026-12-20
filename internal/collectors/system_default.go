@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/shirou/gopsutil/v4/host"
 )
@@ -82,6 +84,10 @@ func osReleasePrettyName(path string) string {
 	if err != nil {
 		return ""
 	}
+	return parseOSReleasePrettyName(data)
+}
+
+func parseOSReleasePrettyName(data []byte) string {
 	for _, line := range strings.Split(string(data), "\n") {
 		if v, ok := strings.CutPrefix(strings.TrimSpace(line), "PRETTY_NAME="); ok {
 			return strings.Trim(v, `"'`)
@@ -125,5 +131,6 @@ func titleCase(s string) string {
 	if s == "" || s != strings.ToLower(s) {
 		return s
 	}
-	return strings.ToUpper(s[:1]) + s[1:]
+	r, size := utf8.DecodeRuneInString(s)
+	return string(unicode.ToUpper(r)) + s[size:]
 }

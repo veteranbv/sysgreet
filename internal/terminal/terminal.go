@@ -222,24 +222,53 @@ func Clip(s string, width int) string {
 	return visible
 }
 
-// Strip removes ANSI CSI escape sequences from a string.
+// Strip removes ANSI escape sequences from a string.
 func Strip(input string) string {
 	var b strings.Builder
 	runes := []rune(input)
-	i := 0
-	for i < len(runes) {
+	for i := 0; i < len(runes); {
 		if runes[i] == '\033' {
-			i++
-			for i < len(runes) && ((runes[i] >= '0' && runes[i] <= '9') || runes[i] == '[' || runes[i] == ';') {
-				i++
-			}
-			if i < len(runes) {
-				i++
-			}
+			i = skipEscape(runes, i+1)
 			continue
 		}
 		b.WriteRune(runes[i])
 		i++
 	}
 	return b.String()
+}
+
+// skipEscape advances past an ANSI escape sequence starting right after ESC.
+// Incomplete sequences stop before any following ESC so adjacent resets are
+// still parsed as escape sequences rather than leaked as literal text.
+func skipEscape(runes []rune, i int) int {
+	if i >= len(runes) {
+		return i
+	}
+	if runes[i] == '[' {
+		return skipCSI(runes, i+1)
+	}
+	// Non-CSI escape: ESC [0x20-0x2F]* [0x30-0x7E]
+	i = skipRange(runes, i, 0x20, 0x2F)
+	if i < len(runes) && runes[i] >= 0x30 && runes[i] <= 0x7E {
+		return i + 1
+	}
+	return i
+}
+
+// skipCSI advances past an ECMA-48 CSI sequence after ESC '[':
+// [0x30-0x3F]* [0x20-0x2F]* [0x40-0x7E].
+func skipCSI(runes []rune, i int) int {
+	i = skipRange(runes, i, 0x30, 0x3F)
+	i = skipRange(runes, i, 0x20, 0x2F)
+	if i < len(runes) && runes[i] >= 0x40 && runes[i] <= 0x7E {
+		return i + 1
+	}
+	return i
+}
+
+func skipRange(runes []rune, i int, lo, hi rune) int {
+	for i < len(runes) && runes[i] >= lo && runes[i] <= hi {
+		i++
+	}
+	return i
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
@@ -69,12 +70,16 @@ func Load() (Config, string, error) {
 }
 
 func readRaw(path string) (rawConfig, error) {
-	var raw rawConfig
 	data, err := os.ReadFile(path) //nolint:gosec // G703: the path is the user's own config, chosen by them
 	if err != nil {
-		return raw, fmt.Errorf("read config: %w", err)
+		return rawConfig{}, fmt.Errorf("read config: %w", err)
 	}
-	switch strings.ToLower(filepath.Ext(path)) {
+	return parseRaw(filepath.Ext(path), data)
+}
+
+func parseRaw(ext string, data []byte) (rawConfig, error) {
+	var raw rawConfig
+	switch strings.ToLower(ext) {
 	case ".yaml", ".yml":
 		if err := yaml.Unmarshal(data, &raw); err != nil {
 			return raw, fmt.Errorf("parse yaml config: %w", err)
@@ -129,10 +134,13 @@ func DefaultWritePath() string {
 }
 
 func expandPath(p string) string {
-	if strings.HasPrefix(p, "~") {
+	if p == "~" || strings.HasPrefix(p, "~/") || strings.HasPrefix(p, `~\`) {
 		home, err := os.UserHomeDir()
 		if err == nil {
-			return filepath.Join(home, strings.TrimPrefix(p, "~"))
+			if p == "~" {
+				return filepath.Clean(home)
+			}
+			return filepath.Join(home, p[2:])
 		}
 	}
 	return os.ExpandEnv(p)
@@ -331,9 +339,7 @@ func lookupBool(key string) (bool, bool) {
 }
 
 func parseInt(input string) (int, error) {
-	var value int
-	_, err := fmt.Sscanf(strings.TrimSpace(input), "%d", &value)
-	return value, err
+	return strconv.Atoi(strings.TrimSpace(input))
 }
 
 type rawConfig struct {

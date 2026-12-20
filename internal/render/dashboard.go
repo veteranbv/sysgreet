@@ -138,7 +138,14 @@ func (r Renderer) renderItem(b block, it banner.Item, l blockLayout, maxW int) s
 
 // meter draws a usage bar filled to fraction, colored by level.
 func (r Renderer) meter(fraction float64, width int, level banner.Level) string {
-	fraction = math.Max(0, math.Min(1, fraction))
+	if width <= 0 {
+		return ""
+	}
+	if math.IsNaN(fraction) || fraction < 0 {
+		fraction = 0
+	} else if fraction > 1 {
+		fraction = 1
+	}
 	filled := int(math.Round(fraction * float64(width)))
 	color := "green"
 	switch level {
@@ -243,6 +250,9 @@ func (r Renderer) renderRow(row []block) []string {
 			sb.WriteString(cell)
 			if i < len(cols)-1 {
 				pad := widths[i] - terminal.DisplayWidth(cell) + columnGap
+				if pad < 0 {
+					pad = 0
+				}
 				sb.WriteString(strings.Repeat(" ", pad))
 			}
 		}

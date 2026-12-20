@@ -1,0 +1,12 @@
+go test fuzz v1
+string("\x88")
+string("0")
+string("0")
+string("0")
+string("0")
+string("0")
+string("0")
+string("0")
+float64(-0.5)
+int(0)
+byte('\x04')
