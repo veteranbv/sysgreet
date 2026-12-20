@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"math"
 	"math/rand"
 	"os"
 	"path/filepath"
@@ -233,7 +234,8 @@ func (r *Renderer) plainHeader(name, fullText string, opts RenderOptions) Art {
 	const maxRule = 60
 	avail := opts.MaxWidth
 
-	label := name
+	shortened := name != fullText
+	label := sanitizePlainLabel(name)
 	if avail > 0 {
 		label = terminal.Clip(label, avail)
 	}
@@ -264,8 +266,18 @@ func (r *Renderer) plainHeader(name, fullText string, opts RenderOptions) Art {
 		Font:      plainFont,
 		Color:     color,
 		Width:     terminal.DisplayWidth(line),
-		Shortened: name != fullText,
+		Shortened: shortened,
 	}
+}
+
+func sanitizePlainLabel(s string) string {
+	s = terminal.Strip(s)
+	s = strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ").Replace(s)
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "sysgreet"
+	}
+	return s
 }
 
 // headerColor picks the accent color for the plain header: the first
@@ -334,8 +346,16 @@ func gradientCodes(stops []string, n int, profile terminal.Profile) []string {
 
 // lerpStops interpolates the named gradient stops at position t in [0, 1].
 func lerpStops(stops []string, t float64) ([3]uint8, bool) {
+	if len(stops) == 0 || math.IsNaN(t) || math.IsInf(t, 0) {
+		return [3]uint8{}, false
+	}
 	if len(stops) == 1 {
 		return terminal.RGB(stops[0])
+	}
+	if t < 0 {
+		t = 0
+	} else if t > 1 {
+		t = 1
 	}
 	pos := t * float64(len(stops)-1)
 	seg := int(pos)

@@ -67,11 +67,16 @@ func selectAddresses(stats []gnet.InterfaceStat, routeIP net.IP, maxAdditional i
 // first. limit <= 0 means no limit.
 func others(stats []gnet.InterfaceStat, skip string, limit int) []Address {
 	var out []Address
+	seen := make(map[string]struct{}, len(stats))
 	for _, stat := range stats {
 		if stat.Name == skip || !isUp(stat) || isLoopback(stat) || isVirtual(stat) {
 			continue
 		}
+		if _, dup := seen[stat.Name]; dup {
+			continue
+		}
 		if ip := preferredIP(stat); ip != "" {
+			seen[stat.Name] = struct{}{}
 			out = append(out, Address{Interface: stat.Name, IP: ip})
 		}
 	}
@@ -90,7 +95,7 @@ func preferredIP(stat gnet.InterfaceStat) string {
 	var v6 string
 	for _, a := range stat.Addrs {
 		ip := addrIP(a.Addr)
-		if ip == nil || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
+		if ip == nil || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() || ip.IsMulticast() {
 			continue
 		}
 		if ip.To4() != nil {
