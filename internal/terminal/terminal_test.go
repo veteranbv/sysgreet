@@ -81,6 +81,50 @@ func TestWidthUnknown(t *testing.T) {
 	}
 }
 
+func TestChooseWidth(t *testing.T) {
+	cases := []struct {
+		name       string
+		cols       int
+		isTerminal bool
+		columns    string
+		want       int
+	}{
+		{"terminal with a size", 120, true, "", 120},
+		{"the terminal's size beats COLUMNS", 120, true, "60", 120},
+		{"terminal without a size", 0, true, "", 80},
+		{"terminal without a size, COLUMNS set", 0, true, "60", 60},
+		{"terminal without a size, bad COLUMNS", 0, true, "-5", 80},
+		{"pipe", 0, false, "", 0},
+		{"pipe, COLUMNS set", 0, false, " 60 ", 60},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("COLUMNS", tc.columns)
+			if got := chooseWidth(tc.cols, tc.isTerminal); got != tc.want {
+				t.Errorf("got %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
+// Serial consoles and terminals opened by a script often report no size.
+func TestWidthOfATerminalWithoutASize(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("opening /dev/ptmx is enough to get a terminal only on Linux")
+	}
+	tty, err := os.OpenFile("/dev/ptmx", os.O_RDWR, 0) // starts at 0x0
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tty.Close() })
+	for columns, want := range map[string]int{"": 80, "60": 60, "garbage": 80} {
+		t.Setenv("COLUMNS", columns)
+		if got := Width(tty); got != want {
+			t.Errorf("COLUMNS=%q: got %d, want %d", columns, got, want)
+		}
+	}
+}
+
 func TestWidthIgnoresGarbageColumns(t *testing.T) {
 	t.Setenv("COLUMNS", "not-a-number")
 	if got := Width(pipeFile(t)); got != 0 {

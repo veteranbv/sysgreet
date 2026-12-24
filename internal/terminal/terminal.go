@@ -26,8 +26,8 @@ const (
 
 // Env captures everything the renderers need to know about the output stream.
 type Env struct {
-	// Width is the usable column count. Zero means unconstrained (for
-	// example when output is piped and COLUMNS is unset).
+	// Width is the usable column count. Zero means unconstrained (output
+	// is not a terminal and COLUMNS is unset).
 	Width   int
 	Profile Profile
 }
@@ -41,19 +41,30 @@ func DetectEnv(out *os.File, disableColor bool) Env {
 	}
 }
 
+// defaultWidth is assumed for a terminal that does not know its size.
+const defaultWidth = 80
+
 // Width reports the column count of the terminal attached to out, falling
-// back to the COLUMNS environment variable. Returns 0 when unknown so
-// callers can render at natural width.
+// back to the COLUMNS environment variable. A terminal without a size, such
+// as a serial console, counts as 80 columns. Returns 0 when out is not a
+// terminal so callers can render at natural width.
 func Width(out *os.File) int {
-	if out != nil {
-		if w, _, err := term.GetSize(int(out.Fd())); err == nil && w > 0 {
-			return w
-		}
+	if out == nil {
+		return chooseWidth(0, false)
 	}
-	if cols := os.Getenv("COLUMNS"); cols != "" {
-		if w, err := strconv.Atoi(strings.TrimSpace(cols)); err == nil && w > 0 {
-			return w
-		}
+	cols, _, err := term.GetSize(int(out.Fd()))
+	return chooseWidth(cols, err == nil)
+}
+
+func chooseWidth(cols int, isTerminal bool) int {
+	if isTerminal && cols > 0 {
+		return cols
+	}
+	if w, err := strconv.Atoi(strings.TrimSpace(os.Getenv("COLUMNS"))); err == nil && w > 0 {
+		return w
+	}
+	if isTerminal {
+		return defaultWidth
 	}
 	return 0
 }
