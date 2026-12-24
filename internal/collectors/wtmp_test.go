@@ -127,3 +127,53 @@ func TestScanWtmp_ReportsLoginBeforeCurrentSession(t *testing.T) {
 		t.Fatalf("want yesterday's login, got %+v", got)
 	}
 }
+
+type countingReader struct {
+	*bytes.Reader
+	n int
+}
+
+func (r *countingReader) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	r.n += n
+	return n, err
+}
+
+// wtmp can grow for months on a busy host. A login must read only its tail,
+// starting at a record boundary.
+func TestScanWtmp_LargeLog(t *testing.T) {
+	now := time.Now().Truncate(time.Second)
+	yesterday := now.Add(-26 * time.Hour)
+	var log bytes.Buffer
+	for log.Len() < 2*wtmpTailBytes {
+		log.Write(wtmpRecord(utmpUserProc, "pts/2", "bob", "203.0.113.7", yesterday))
+	}
+	log.Write(wtmpRecord(utmpUserProc, "pts/1", "alice", "198.51.100.4", yesterday))
+	log.Write(wtmpRecord(utmpUserProc, "pts/3", "alice", "203.0.113.9", now))
+	if (log.Len()-wtmpTailBytes)%utmpCompat32.size == 0 {
+		t.Fatal("the tail must start inside a record for this test to mean anything")
+	}
+
+	r := &countingReader{Reader: bytes.NewReader(log.Bytes())}
+	got, err := scanWtmp(r, utmpCompat32, "alice", "pts/3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got == nil || got.Source != "198.51.100.4" || !got.Timestamp.Equal(yesterday) {
+		t.Fatalf("want yesterday's login from 198.51.100.4, got %+v", got)
+	}
+	if limit := wtmpTailBytes + utmpCompat32.size; r.n > limit {
+		t.Fatalf("read %d of %d bytes, want at most %d", r.n, log.Len(), limit)
+	}
+}
+
+func TestScanWtmp_32BitTimeAfter2038(t *testing.T) {
+	previous := time.Date(2040, 1, 2, 3, 4, 5, 0, time.UTC)
+	var log bytes.Buffer
+	log.Write(wtmpRecord(utmpUserProc, "pts/1", "alice", "198.51.100.4", previous))
+	log.Write(wtmpRecord(utmpUserProc, "pts/3", "alice", "203.0.113.9", previous.Add(time.Hour)))
+	got, _ := scanWtmp(bytes.NewReader(log.Bytes()), utmpCompat32, "alice", "pts/3")
+	if got == nil || !got.Timestamp.Equal(previous) {
+		t.Fatalf("want %v, got %+v", previous, got)
+	}
+}

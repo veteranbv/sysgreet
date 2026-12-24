@@ -311,11 +311,12 @@ func TestRendererNonASCIITextUsesPlainHeader(t *testing.T) {
 	r := mustRenderer(t)
 	// go-figure's strict mode log.Fatals on non-ASCII, and non-strict mode
 	// silently drops characters; both are wrong. Non-ASCII text must render
-	// via the plain header with its content intact.
+	// via the plain header with its content intact, even when a font fits.
+	const width = 200
 	for _, text := range []string{"日本語のホスト", "web-サーバ", "café-host"} {
 		art, err := r.Render(text, RenderOptions{
 			Font:     "ANSI Regular",
-			MaxWidth: 40,
+			MaxWidth: width,
 			Profile:  terminal.ProfileNoColor,
 		})
 		if err != nil {
@@ -327,7 +328,7 @@ func TestRendererNonASCIITextUsesPlainHeader(t *testing.T) {
 		if !strings.Contains(art.Text, text) {
 			t.Errorf("Render(%q): text not preserved verbatim: %q", text, art.Text)
 		}
-		if art.Width > 40 {
+		if art.Width > width {
 			t.Errorf("Render(%q): overflows at %d columns", text, art.Width)
 		}
 	}

@@ -3,6 +3,7 @@ package terminal
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -17,23 +18,42 @@ func pipeFile(t *testing.T) *os.File {
 	return f
 }
 
-func TestDetectProfileExplicitDisable(t *testing.T) {
-	if got := DetectProfile(pipeFile(t), true); got != ProfileNoColor {
-		t.Errorf("explicit disable: got %v, want ProfileNoColor", got)
+func TestDetectProfileOnTerminal(t *testing.T) {
+	// Only a real terminal gets color, so only there can these settings
+	// turn it off.
+	if runtime.GOOS != "linux" {
+		t.Skip("opening /dev/ptmx is enough to get a terminal only on Linux")
 	}
-}
-
-func TestDetectProfileNoColorEnv(t *testing.T) {
-	t.Setenv("NO_COLOR", "1")
-	if got := DetectProfile(pipeFile(t), false); got != ProfileNoColor {
-		t.Errorf("NO_COLOR set: got %v, want ProfileNoColor", got)
+	tty, err := os.OpenFile("/dev/ptmx", os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
 	}
-}
+	t.Cleanup(func() { _ = tty.Close() })
 
-func TestDetectProfileDumbTerm(t *testing.T) {
-	t.Setenv("TERM", "dumb")
-	if got := DetectProfile(pipeFile(t), false); got != ProfileNoColor {
-		t.Errorf("TERM=dumb: got %v, want ProfileNoColor", got)
+	tests := []struct {
+		name    string
+		env     map[string]string
+		disable bool
+		want    Profile
+	}{
+		{"color terminal", map[string]string{"TERM": "xterm"}, false, ProfileANSI},
+		{"truecolor terminal", map[string]string{"TERM": "xterm", "COLORTERM": "truecolor"}, false, ProfileTrueColor},
+		{"explicit disable", map[string]string{"TERM": "xterm"}, true, ProfileNoColor},
+		{"NO_COLOR", map[string]string{"TERM": "xterm", "NO_COLOR": "1"}, false, ProfileNoColor},
+		{"dumb terminal", map[string]string{"TERM": "dumb"}, false, ProfileNoColor},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, key := range []string{"TERM", "COLORTERM", "NO_COLOR"} {
+				t.Setenv(key, tt.env[key])
+				if _, ok := tt.env[key]; !ok {
+					_ = os.Unsetenv(key) // t.Setenv restores it afterwards
+				}
+			}
+			if got := DetectProfile(tty, tt.disable); got != tt.want {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
 

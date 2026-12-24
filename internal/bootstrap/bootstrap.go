@@ -130,12 +130,16 @@ func overwriteConfig(ctx context.Context, cfgPath string, stderr io.Writer, resu
 	if err != nil {
 		return result, fmt.Errorf("bootstrap: render default config: %w", err)
 	}
-	backupPath, err := createBackup(cfgPath, now)
+	// The new file must be complete before the old one moves, or a full disk
+	// would leave no config at all.
+	tmpPath, err := writeTempFile(cfgPath, data, 0o644)
 	if err != nil {
-		return result, fmt.Errorf("bootstrap: backup existing config: %w", err)
-	}
-	if err := AtomicWriteFile(cfgPath, data, 0o644); err != nil {
 		return result, fmt.Errorf("bootstrap: write default config: %w", err)
+	}
+	backupPath, err := replaceWithBackup(tmpPath, cfgPath, now)
+	if err != nil {
+		_ = os.Remove(tmpPath)
+		return result, fmt.Errorf("bootstrap: replace existing config: %w", err)
 	}
 	result.Action = ActionOverwritten
 	result.BackupPath = backupPath

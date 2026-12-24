@@ -14,9 +14,23 @@ func AtomicWriteFile(path string, data []byte, perm fs.FileMode) error {
 		return fmt.Errorf("atomic write: empty path")
 	}
 
+	tmpName, err := writeTempFile(path, data, perm)
+	if err != nil {
+		return err
+	}
+	if err := replaceFile(tmpName, path); err != nil {
+		_ = os.Remove(tmpName)
+		return fmt.Errorf("atomic write: replace: %w", err)
+	}
+	return nil
+}
+
+// writeTempFile writes data to a temp file in path's directory, ready to be
+// renamed to path. It leaves nothing behind on failure.
+func writeTempFile(path string, data []byte, perm fs.FileMode) (string, error) {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return fmt.Errorf("atomic write: mkdir %s: %w", dir, err)
+		return "", fmt.Errorf("atomic write: mkdir %s: %w", dir, err)
 	}
 
 	if perm == 0 {
@@ -25,7 +39,7 @@ func AtomicWriteFile(path string, data []byte, perm fs.FileMode) error {
 
 	tmp, err := os.CreateTemp(dir, ".sysgreet-*.tmp")
 	if err != nil {
-		return fmt.Errorf("atomic write: create temp: %w", err)
+		return "", fmt.Errorf("atomic write: create temp: %w", err)
 	}
 	tmpName := tmp.Name()
 	cleanup := func() {
@@ -35,27 +49,22 @@ func AtomicWriteFile(path string, data []byte, perm fs.FileMode) error {
 
 	if _, err := tmp.Write(data); err != nil {
 		cleanup()
-		return fmt.Errorf("atomic write: write temp: %w", err)
+		return "", fmt.Errorf("atomic write: write temp: %w", err)
 	}
 	if err := tmp.Sync(); err != nil {
 		cleanup()
-		return fmt.Errorf("atomic write: sync temp: %w", err)
+		return "", fmt.Errorf("atomic write: sync temp: %w", err)
 	}
 	if err := tmp.Close(); err != nil {
 		cleanup()
-		return fmt.Errorf("atomic write: close temp: %w", err)
+		return "", fmt.Errorf("atomic write: close temp: %w", err)
 	}
 	if err := os.Chmod(tmpName, perm); err != nil {
 		cleanup()
-		return fmt.Errorf("atomic write: chmod temp: %w", err)
+		return "", fmt.Errorf("atomic write: chmod temp: %w", err)
 	}
 
-	if err := replaceFile(tmpName, path); err != nil {
-		cleanup()
-		return fmt.Errorf("atomic write: replace: %w", err)
-	}
-
-	return nil
+	return tmpName, nil
 }
 
 func replaceFile(tmpPath, finalPath string) error {
