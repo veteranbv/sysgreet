@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- **A single color works** - `ascii.color` and `SYSGREET_ASCII_COLOR` had no effect, because the built-in gradient always won. A color now replaces it. In a config file with both, the gradient still wins. The environment variable also replaces a gradient from the file.
 - **Hostname survives a slow system probe** - On a loaded host the system probe can miss the 250 ms deadline. The banner then said "SYSGREET" and `--json` reported `"hostname": "sysgreet"`. The hostname is now read separately, so it no longer depends on the probe.
 - **`--init-config` finds a config at any default path** - It only looked at `~/.config/sysgreet/config.yaml`. With a config at `config.yml`, `config.toml` or `~/.sysgreet.*`, it wrote a new `config.yaml` that took precedence, so the existing one stopped working, even with `--config-policy keep`. The policy now applies to the config in use.
 - **A failed overwrite keeps your config** - `--init-config --config-policy overwrite` moved the old config to its backup name before writing the new one. If the write failed, for example on a full disk, no config was left in place. The new file is now written first, and the old one moves back if it cannot be replaced.

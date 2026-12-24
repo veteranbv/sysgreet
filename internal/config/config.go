@@ -210,7 +210,7 @@ func mergeASCII(base *Config, ascii *rawASCII) {
 		base.ASCII.Font = *ascii.Font
 	}
 	if ascii.Color != nil && *ascii.Color != "" {
-		base.ASCII.Color = *ascii.Color
+		setColor(&base.ASCII, *ascii.Color)
 	}
 	if ascii.Gradient != nil && len(*ascii.Gradient) > 0 {
 		base.ASCII.Gradient = append([]string{}, (*ascii.Gradient)...)
@@ -218,6 +218,13 @@ func mergeASCII(base *Config, ascii *rawASCII) {
 	if ascii.Monochrome != nil {
 		base.ASCII.Monochrome = *ascii.Monochrome
 	}
+}
+
+// setColor replaces the gradient that was in effect until now, because the renderer prefers a
+// gradient over a single color. A gradient that is set next to the color is merged after it and wins.
+func setColor(ascii *ASCIIConfig, color string) {
+	ascii.Color = color
+	ascii.Gradient = nil
 }
 
 func mergeLayout(base *Config, layout *rawLayout) {
@@ -289,7 +296,7 @@ func applyASCIIOverrides(ascii *ASCIIConfig) {
 		ascii.Font = font
 	}
 	if color := os.Getenv("SYSGREET_ASCII_COLOR"); color != "" {
-		ascii.Color = color
+		setColor(ascii, color)
 	}
 	if v, ok := lookupBool("SYSGREET_ASCII_MONOCHROME"); ok {
 		ascii.Monochrome = v

@@ -197,7 +197,9 @@ network:
 ```
 
 Environment variables override everything (e.g.
-`SYSGREET_DISPLAY_MEMORY=false`, `SYSGREET_ASCII_FONT=standard`). See
+`SYSGREET_DISPLAY_MEMORY=false`, `SYSGREET_ASCII_FONT=standard`). For one
+color instead of a gradient, set `ascii.color` and leave out `gradient`, or
+use `SYSGREET_ASCII_COLOR`. See
 [`configs/example.yaml`](configs/example.yaml) and
 [`configs/example.toml`](configs/example.toml) for full references.
 
