@@ -115,3 +115,38 @@ func TestSelectAddresses_LinkLocalIPv4Hidden(t *testing.T) {
 		t.Fatalf("link-local addresses must be hidden, got %+v %+v", primary, rest)
 	}
 }
+
+func TestSelectAddresses_VirtualInterfacesHidden(t *testing.T) {
+	for _, name := range []string{
+		"docker0", "veth12ab34", "br-0a1b2c3d", "vboxnet0", "vmnet8", "virbr0", "cni0", "flannel.1",
+		"cali0123", "lxcbr0", "lxdbr0", "incusbr0", "podman1", "fwbr100i0", "fwpr100p0", "fwln100i0",
+		"utun4", "tap0", "wg0", "ztabcdef12",
+	} {
+		stats := []gnet.InterfaceStat{iface("eth0", "192.168.1.1/24"), iface(name, "10.0.0.5/24")}
+		if _, rest, _ := selectAddresses(stats, net.ParseIP("192.168.1.1"), 3); len(rest) != 0 {
+			t.Errorf("%s is shown: %+v", name, rest)
+		}
+	}
+	// These carry addresses people use to reach the host.
+	for _, name := range []string{"eth1", "wlan0", "vmbr0", "bond0", "tailscale0", "br0"} {
+		stats := []gnet.InterfaceStat{iface("eth0", "192.168.1.1/24"), iface(name, "10.0.0.5/24")}
+		if _, rest, _ := selectAddresses(stats, net.ParseIP("192.168.1.1"), 3); len(rest) != 1 {
+			t.Errorf("%s is hidden", name)
+		}
+	}
+}
+
+func TestDefaultRouteIP(t *testing.T) {
+	conn, err := net.Dial("udp", "192.0.2.1:9") // sends nothing
+	if err != nil {
+		t.Skipf("no IPv4 route here: %v", err)
+	}
+	defer conn.Close()
+	want := conn.LocalAddr().(*net.UDPAddr).IP
+	if want.IsLoopback() || want.IsUnspecified() {
+		t.Skipf("no IPv4 route here: %v", want)
+	}
+	if got := defaultRouteIP(); !got.Equal(want) {
+		t.Errorf("defaultRouteIP() = %v, want %v", got, want)
+	}
+}
