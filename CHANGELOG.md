@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Hostname survives a slow system probe** - On a loaded host the system probe can miss the 250 ms deadline. The banner then said "SYSGREET" and `--json` reported `"hostname": "sysgreet"`. The hostname is now read separately, so it no longer depends on the probe.
+- **`--init-config` finds a config at any default path** - It only looked at `~/.config/sysgreet/config.yaml`. With a config at `config.yml`, `config.toml` or `~/.sysgreet.*`, it wrote a new `config.yaml` that took precedence, so the existing one stopped working, even with `--config-policy keep`. The policy now applies to the config in use.
+
 ## v1.3.1
 
 ### Changed
