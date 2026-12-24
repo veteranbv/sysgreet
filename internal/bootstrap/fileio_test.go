@@ -58,3 +58,33 @@ func TestAtomicWriteFileReplacesExisting(t *testing.T) {
 		t.Fatalf("expected contents \"new\", got %q", string(got))
 	}
 }
+
+func TestAtomicWriteFileFailureLeavesNoTempFile(t *testing.T) {
+	t.Parallel()
+
+	// A directory with something in it cannot be replaced by a file.
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yaml")
+	if err := os.MkdirAll(filepath.Join(path, "occupied"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := AtomicWriteFile(path, []byte("new"), 0o600); err == nil {
+		t.Fatal("expected an error")
+	}
+	if got := fileNames(t, dir); len(got) != 1 {
+		t.Fatalf("temp file left behind: %v", got)
+	}
+}
+
+func fileNames(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
+}

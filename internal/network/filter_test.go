@@ -106,3 +106,12 @@ func TestSelectAddresses_DownInterfaceHidden(t *testing.T) {
 		t.Fatalf("down interfaces must be hidden, got %+v", rest)
 	}
 }
+
+func TestSelectAddresses_LinkLocalIPv4Hidden(t *testing.T) {
+	// 169.254.0.0/16 means DHCP failed; nobody can use the address.
+	stats := []gnet.InterfaceStat{iface("eth0", "169.254.7.7/16")}
+	primary, rest, _ := selectAddresses(stats, nil, 3)
+	if primary != nil || len(rest) != 0 {
+		t.Fatalf("link-local addresses must be hidden, got %+v %+v", primary, rest)
+	}
+}

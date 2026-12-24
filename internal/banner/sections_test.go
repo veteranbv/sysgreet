@@ -1,7 +1,6 @@
 package banner
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -350,13 +349,18 @@ func TestHumanDuration(t *testing.T) {
 func TestSystemSectionOmitsUnavailableData(t *testing.T) {
 	// A timed-out system collector leaves the snapshot zero-valued; the
 	// section must not invent an epoch timestamp or unknown user.
-	section, ok := SystemSectionBuilder{}.Build(collectors.Snapshot{}, config.Default())
-	if !ok {
-		return // nothing to render is acceptable
+	if section, ok := (SystemSectionBuilder{}).Build(collectors.Snapshot{}, config.Default()); ok {
+		t.Fatalf("section renders placeholder data: %q", section.Lines)
 	}
-	for _, line := range section.Lines {
-		if strings.Contains(line, "0001") || strings.Contains(line, "unknown") {
-			t.Fatalf("section renders placeholder data: %q", line)
+}
+
+func TestSystemSectionHighlightsRoot(t *testing.T) {
+	cfg := config.Config{Display: config.DisplayConfig{User: true}}
+	for user, want := range map[string]Level{"root": LevelCrit, "alice": LevelNormal} {
+		snap := collectors.Snapshot{System: collectors.SystemInfo{CurrentUser: user, IsRoot: user == "root"}}
+		section, _ := SystemSectionBuilder{}.Build(snap, cfg)
+		if len(section.Items) != 1 || section.Items[0].Level != want {
+			t.Errorf("%s: want one item at level %v, got %+v", user, want, section.Items)
 		}
 	}
 }

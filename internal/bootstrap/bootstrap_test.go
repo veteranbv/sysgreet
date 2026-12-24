@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -102,5 +103,38 @@ func TestBootstrapWritesTOMLForTOMLPath(t *testing.T) {
 	}
 	if cfg.ASCII.Font != config.Default().ASCII.Font {
 		t.Fatalf("bootstrapped config lost defaults: %+v", cfg.ASCII)
+	}
+}
+
+func TestBootstrapPromptWithoutTerminalKeepsConfig(t *testing.T) {
+	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(cfgPath, []byte("mine: true\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// The waiting "o" must not be read as an answer.
+	result, err := Bootstrap(context.Background(), cfgPath, IO{Stdin: strings.NewReader("o\n")}, Options{FlagPolicy: "prompt"})
+	if err != nil || result.Action != ActionKept || result.Prompted {
+		t.Fatalf("want the config kept without a prompt, got %+v, err %v", result, err)
+	}
+	if got, _ := os.ReadFile(cfgPath); string(got) != "mine: true\n" {
+		t.Fatalf("config changed: %q", got)
+	}
+}
+
+func TestBootstrapOverwriteKeepsConfigWhenBackupFails(t *testing.T) {
+	// The name is valid, but too long once the backup suffix is added.
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, strings.Repeat("c", 240)+".yaml")
+	if err := os.WriteFile(cfgPath, []byte("mine: true\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Bootstrap(context.Background(), cfgPath, IO{}, Options{FlagPolicy: "overwrite"}); err == nil {
+		t.Fatal("expected an error")
+	}
+	if got, _ := os.ReadFile(cfgPath); string(got) != "mine: true\n" {
+		t.Fatalf("config changed: %q", got)
+	}
+	if got := fileNames(t, dir); len(got) != 1 {
+		t.Fatalf("temp file left behind: %v", got)
 	}
 }

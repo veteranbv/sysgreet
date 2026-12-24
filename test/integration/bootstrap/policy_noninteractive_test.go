@@ -134,12 +134,15 @@ func TestNonInteractiveSSHSessionIsSilent(t *testing.T) {
 	home := t.TempDir()
 	ssh := []string{"SSH_CONNECTION=203.0.113.5 50000 192.0.2.10 22"}
 
-	stdout, stderr, err := runSysgreet(t, bin, home, "", ssh)
-	if err != nil || stdout != "" || stderr != "" {
-		t.Fatalf("expected silence in a non-interactive SSH session, got err=%v stdout=%q stderr=%q", err, stdout, stderr)
+	// Some SSH servers set only the older SSH_CLIENT.
+	for _, env := range [][]string{ssh, {"SSH_CLIENT=203.0.113.5 50000 22"}} {
+		stdout, stderr, err := runSysgreet(t, bin, home, "", env)
+		if err != nil || stdout != "" || stderr != "" {
+			t.Fatalf("%v: expected silence in a non-interactive SSH session, got err=%v stdout=%q stderr=%q", env, err, stdout, stderr)
+		}
 	}
 
-	stdout, _, err = runSysgreet(t, bin, home, "", ssh, "--force")
+	stdout, _, err := runSysgreet(t, bin, home, "", ssh, "--force")
 	if err != nil || strings.TrimSpace(stdout) == "" {
 		t.Fatalf("--force should print the banner, got err=%v stdout=%q", err, stdout)
 	}

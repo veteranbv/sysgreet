@@ -1,11 +1,27 @@
 package bootstrap
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"time"
 )
+
+// replaceWithBackup renames newPath to path and keeps the old file as a
+// backup, whose path it returns. If newPath cannot take its place, the old
+// file moves back.
+func replaceWithBackup(newPath, path string, now time.Time) (string, error) {
+	backupPath, err := createBackup(path, now)
+	if err != nil {
+		return "", err
+	}
+	if err := os.Rename(newPath, path); err != nil {
+		// If moving it back fails too, that error names the backup.
+		return "", errors.Join(err, os.Rename(backupPath, path))
+	}
+	return backupPath, nil
+}
 
 func createBackup(path string, now time.Time) (string, error) {
 	dir := filepath.Dir(path)
