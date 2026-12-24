@@ -98,9 +98,9 @@ func (r *Renderer) Render(text string, opts RenderOptions) (Art, error) {
 		text = strings.ToUpper(text)
 	}
 
-	// FIGlet fonts cover printable ASCII; rendering anything else would
-	// silently drop characters, so such text goes straight to the plain
-	// header, which preserves it verbatim.
+	// FIGlet fonts cover at most printable ASCII; rendering anything else
+	// would silently drop characters, so such text goes straight to the
+	// plain header, which preserves it verbatim.
 	if !fontRenderable(text) {
 		return r.plainHeader(text, text, opts), nil
 	}
@@ -114,6 +114,10 @@ func (r *Renderer) Render(text string, opts RenderOptions) (Art, error) {
 
 	for _, font := range r.fontLadder(opts.Font) {
 		for _, candidate := range texts {
+			if !r.draws(candidate, font) {
+				debugf("font %q lacks a character of %q, trying the next", font, candidate)
+				continue
+			}
 			rows := r.rows(candidate, font)
 			width := maxRowWidth(rows)
 			if width == 0 {
@@ -176,6 +180,23 @@ func (r *Renderer) resolveFont(name string) string {
 func (r *Renderer) rows(text, font string) []string {
 	fig := figure.NewFigureWithFont(text, bytes.NewReader(r.fonts[font]), false)
 	return trimRows(fig.Slicify())
+}
+
+// draws reports whether the font has a glyph for every character of text.
+// Some fonts leave punctuation blank, so "DON'T" would come out as "DONT".
+// Every font has letters and digits, which keeps this cheap for host names.
+func (r *Renderer) draws(text, font string) bool {
+	seen := map[rune]bool{' ': true}
+	for _, c := range text {
+		if seen[c] || unicode.IsLetter(c) || unicode.IsDigit(c) {
+			continue
+		}
+		seen[c] = true
+		if maxRowWidth(r.rows(string(c), font)) == 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // trimRows drops trailing spaces and blank rows. FIGlet fonts reserve

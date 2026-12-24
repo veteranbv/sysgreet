@@ -355,3 +355,51 @@ func TestPlainHeaderUsesAvailableWidth(t *testing.T) {
 		t.Fatalf("plain header overflows: %d columns", art.Width)
 	}
 }
+
+func TestRendererNeverDropsACharacter(t *testing.T) {
+	r := mustRenderer(t)
+	ink := func(art string) int { return len(strings.Join(strings.Fields(art), "")) }
+	for _, font := range r.Fonts() {
+		for c := '!'; c <= '~'; c++ {
+			with, err := r.Render("A"+string(c)+"B", RenderOptions{Font: font, Monochrome: true})
+			if err != nil {
+				t.Fatalf("render with %q in %s: %v", c, font, err)
+			}
+			without, err := r.Render("AB", RenderOptions{Font: with.Font, Monochrome: true})
+			if err != nil {
+				t.Fatalf("render in %s: %v", with.Font, err)
+			}
+			if ink(with.Text) <= ink(without.Text) {
+				t.Errorf("%s: %q is not in the art", font, c)
+			}
+		}
+	}
+}
+
+func TestRendererChangesTheFontOnlyForAMissingCharacter(t *testing.T) {
+	r := mustRenderer(t)
+	cases := []struct {
+		text, font string
+		maxWidth   int
+		want       string
+	}{
+		{"web-01.example_net", "ANSI Regular", 0, "ANSI Regular"},
+		{"READY 100% (OK)!", "ANSI Regular", 0, "ANSI Regular"},
+		{"DON'T", "ANSI Regular", 0, "standard"},
+		{"WAIT! DON'T", "ANSI Regular", 0, "standard"},
+		{"C++", "ANSI Shadow", 0, "standard"},
+		{"$5", "ANSI Regular", 0, "ANSI Regular"},
+		{"$5", "Blocks", 0, "standard"},
+		{"DON'T", "slant", 0, "slant"},
+		{"DON'T", "ANSI Regular", 8, "plain"},
+	}
+	for _, tc := range cases {
+		art, err := r.Render(tc.text, RenderOptions{Font: tc.font, MaxWidth: tc.maxWidth, Monochrome: true})
+		if err != nil {
+			t.Fatalf("render %q: %v", tc.text, err)
+		}
+		if art.Font != tc.want {
+			t.Errorf("%q in %s at width %d used %s, want %s", tc.text, tc.font, tc.maxWidth, art.Font, tc.want)
+		}
+	}
+}
