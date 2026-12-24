@@ -428,6 +428,7 @@ func TestBuildHeader_OSVersionNotRepeated(t *testing.T) {
 		{"Alpine Linux v3.20", "3.20.3", "Alpine Linux v3.20 (amd64)"},
 		{"Ubuntu 24.04.4 LTS", "24.04", "Ubuntu 24.04.4 LTS (amd64)"},
 		{"macOS", "15.1", "macOS 15.1 (amd64)"},
+		{"Debian GNU/Linux trixie/sid", "trixie/sid", "Debian GNU/Linux trixie/sid (amd64)"},
 	} {
 		snap := collectors.Snapshot{System: collectors.SystemInfo{Hostname: "h", OS: tt.os, OSVersion: tt.version, Arch: "amd64"}}
 		header := b.buildHeader(snap, cfg, terminal.Env{})

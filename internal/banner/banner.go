@@ -104,9 +104,10 @@ func (b *Banner) buildHeader(snap collectors.Snapshot, cfg config.Config, env te
 	}
 	if cfg.Display.OS {
 		line := snap.System.OS
-		if v := snap.System.OSVersion; v != "" && !hasDigit(line) {
+		if v := snap.System.OSVersion; v != "" && !hasDigit(line) && !strings.Contains(line, v) {
 			// "macOS" needs its version; "Debian GNU/Linux 12
-			// (bookworm)" already names one, in its own words.
+			// (bookworm)" and "Debian GNU/Linux trixie/sid" already
+			// name one, in their own words.
 			line += " " + v
 		}
 		if snap.System.Arch != "" {

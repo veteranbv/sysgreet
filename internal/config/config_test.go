@@ -394,6 +394,57 @@ func TestLoad_ListsUnknownKeysForDebugging(t *testing.T) {
 	}
 }
 
+func TestLoad_SectionNames(t *testing.T) {
+	var logged bytes.Buffer
+	log.SetOutput(&logged)
+	log.SetFlags(0)
+	t.Cleanup(func() { log.SetOutput(os.Stderr); log.SetFlags(log.LstdFlags) })
+
+	writeConfig(t, "config.yaml", "layout:\n  sections: [Header, SYSTEM, \" network\", weather]\n")
+	for debug, want := range map[string]string{"": "", "1": "sysgreet config: unknown section \"weather\"\n"} {
+		logged.Reset()
+		t.Setenv("SYSGREET_DEBUG", debug)
+		cfg, _, err := Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(cfg.Layout.Sections, ","); got != "header,system,network,weather" {
+			t.Errorf("sections %q", got)
+		}
+		if logged.String() != want {
+			t.Errorf("with SYSGREET_DEBUG=%q logs %q, want %q", debug, logged.String(), want)
+		}
+	}
+
+	t.Setenv("SYSGREET_LAYOUT_SECTIONS", "Resources, system")
+	if cfg, _, _ := Load(); strings.Join(cfg.Layout.Sections, ",") != "resources,system" {
+		t.Errorf("sections from the environment: %q", cfg.Layout.Sections)
+	}
+}
+
+func TestDefaultPathsAreNotExpanded(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "we$ird")
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("SYSGREET_CONFIG", "")
+	want := filepath.Join(home, ".config", "sysgreet", "config.yaml")
+	if got := DefaultWritePath(); got != want {
+		t.Errorf("a new config goes to %q, want %q", got, want)
+	}
+	if err := os.MkdirAll(filepath.Dir(want), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(want, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, used, err := Load(); used != want || err != nil {
+		t.Errorf("Load() used %q, err %v; want %q", used, err, want)
+	}
+	if got := DefaultWritePath(); got != want {
+		t.Errorf("DefaultWritePath() = %q, want the config in use, %q", got, want)
+	}
+}
+
 func TestExampleConfigsHaveNoUnknownKeys(t *testing.T) {
 	for _, name := range []string{"example.yaml", "example.toml"} {
 		data, err := os.ReadFile(filepath.Join("..", "..", "configs", name))
