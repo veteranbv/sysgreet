@@ -112,9 +112,13 @@ func TestBootstrapPromptWithoutTerminalKeepsConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The waiting "o" must not be read as an answer.
-	result, err := Bootstrap(context.Background(), cfgPath, IO{Stdin: strings.NewReader("o\n")}, Options{FlagPolicy: "prompt"})
+	var log strings.Builder
+	result, err := Bootstrap(context.Background(), cfgPath, IO{Stdin: strings.NewReader("o\n"), Stderr: &log}, Options{FlagPolicy: "prompt"})
 	if err != nil || result.Action != ActionKept || result.Prompted {
 		t.Fatalf("want the config kept without a prompt, got %+v, err %v", result, err)
+	}
+	if want := "keeping existing config at " + cfgPath + "\n"; !strings.HasSuffix(log.String(), want) {
+		t.Errorf("log %q does not end in %q", log.String(), want)
 	}
 	if got, _ := os.ReadFile(cfgPath); string(got) != "mine: true\n" {
 		t.Fatalf("config changed: %q", got)
@@ -136,5 +140,47 @@ func TestBootstrapOverwriteKeepsConfigWhenBackupFails(t *testing.T) {
 	}
 	if got := fileNames(t, dir); len(got) != 1 {
 		t.Fatalf("temp file left behind: %v", got)
+	}
+}
+
+func TestBootstrapTreatsALinkToAMissingFileAsAConfig(t *testing.T) {
+	tests := []struct {
+		policy, log string
+		kept        bool
+	}{
+		{"keep", "a link to a file that is missing", true},
+		{"prompt", "a link to a file that is missing", true}, // no terminal to ask on
+		{"overwrite", "backup: ", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.policy, func(t *testing.T) {
+			target := filepath.Join(t.TempDir(), "sysgreet.yaml")
+			dir := t.TempDir()
+			cfgPath := filepath.Join(dir, "config.yaml")
+			if err := os.Symlink(target, cfgPath); err != nil {
+				t.Skipf("cannot create links here: %v", err)
+			}
+			var log strings.Builder
+			result, err := Bootstrap(context.Background(), cfgPath, IO{Stderr: &log}, Options{FlagPolicy: tt.policy})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(log.String(), tt.log) {
+				t.Errorf("log %q does not say %q", log.String(), tt.log)
+			}
+			link := cfgPath
+			if !tt.kept {
+				link = result.BackupPath
+			}
+			if got, err := os.Readlink(link); err != nil || got != target {
+				t.Errorf("the link is gone: %q points to %q, err %v", link, got, err)
+			}
+			if _, err := os.Stat(cfgPath); (err != nil) != tt.kept {
+				t.Errorf("config after %s: err %v", tt.policy, err)
+			}
+			if _, err := os.Stat(target); err == nil {
+				t.Error("the missing file was created")
+			}
+		})
 	}
 }
