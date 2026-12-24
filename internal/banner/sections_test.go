@@ -388,3 +388,40 @@ func TestSystemSection_ExactValuesInData(t *testing.T) {
 		}
 	}
 }
+
+func TestResourceSection_LevelsAndMeters(t *testing.T) {
+	memory := func(usedPermille uint64) collectors.ResourceInfo {
+		return collectors.ResourceInfo{Memory: collectors.MemoryInfo{Total: 1000, Available: 1000 - usedPermille}}
+	}
+	load := func(load1 float64, cores int) collectors.ResourceInfo {
+		return collectors.ResourceInfo{CPU: collectors.CPUInfo{Mode: "load", Load1: load1, Cores: cores}}
+	}
+	tests := []struct {
+		name      string
+		resources collectors.ResourceInfo
+		level     Level
+		meter     float64
+	}{
+		{"memory below the warning", memory(749), LevelNormal, 0.749},
+		{"memory at the warning", memory(750), LevelWarn, 0.75},
+		{"memory below critical", memory(899), LevelWarn, 0.899},
+		{"memory at critical", memory(900), LevelCrit, 0.9},
+		// Some systems report more available memory than there is.
+		{"more available than there is", collectors.ResourceInfo{Memory: collectors.MemoryInfo{Total: 1000, Available: 1200}}, LevelNormal, 0},
+		// A load of 4 is idle on 32 cores and full on 4.
+		{"load 4 on 32 cores", load(4, 32), LevelNormal, 0.125},
+		{"load 4 on 4 cores", load(4, 4), LevelCrit, 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := config.Config{Display: config.DisplayConfig{Memory: true, Load: true}}
+			section, ok := ResourceSectionBuilder{}.Build(collectors.Snapshot{Resources: tt.resources}, cfg)
+			if !ok || len(section.Items) != 1 || section.Items[0].Meter == nil {
+				t.Fatalf("want one meter, got %+v", section.Items)
+			}
+			if item := section.Items[0]; item.Level != tt.level || *item.Meter != tt.meter {
+				t.Errorf("got level %v at %v, want %v at %v", item.Level, *item.Meter, tt.level, tt.meter)
+			}
+		})
+	}
+}
