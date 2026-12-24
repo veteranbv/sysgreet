@@ -23,7 +23,9 @@ func previousLogin(username, tty string) (*LastLoginInfo, error) {
 		return nil, nil
 	}
 	defer f.Close()
-	return scanWtmp(f, hostUtmpLayout(), username, tty)
+	// Unreadable on kernels without audit support; the terminal decides.
+	loginuid, _ := os.ReadFile("/proc/self/loginuid")
+	return scanWtmp(f, hostUtmpLayout(), username, tty, switchedUser(string(loginuid), os.Getuid()))
 }
 
 // currentTTY names the session's terminal the way wtmp records it

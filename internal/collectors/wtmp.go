@@ -4,12 +4,16 @@ import (
 	"bytes"
 	"encoding/binary"
 	"io"
+	"math"
+	"strconv"
 	"strings"
 	"time"
 )
 
 const (
+	utmpBootTime  = 2 // BOOT_TIME
 	utmpUserProc  = 7 // USER_PROCESS
+	utmpDeadProc  = 8 // DEAD_PROCESS
 	wtmpTailBytes = 1 << 20
 )
 
@@ -30,14 +34,45 @@ var (
 	utmpNative64 = utmpLayout{size: 400, tvSec: 344, sec64: true}
 )
 
-// scanWtmp walks the newest records backwards and returns the login by
-// username that preceded the current session. The current session is the
-// newest record on tty; a shell with no record of its own (a tmux pane, a
-// new terminal tab) belongs to the user's newest login.
-func scanWtmp(r io.ReadSeeker, layout utmpLayout, username, tty string) (*LastLoginInfo, error) {
+// scanWtmp returns the login by username that preceded the current session.
+// The current session is the login that is open on tty. If that login belongs
+// to someone else, or switched says that username did not log in here
+// (sudo -i), the newest login is the answer. Any other shell with no open
+// login on its terminal (a tmux pane, a new terminal tab) belongs to the
+// user's newest login.
+func scanWtmp(r io.ReadSeeker, layout utmpLayout, username, tty string, switched bool) (*LastLoginInfo, error) {
 	if username == "" || layout.size <= 0 {
 		return nil, nil
 	}
+	buf, err := readWtmpTail(r, layout)
+	if err != nil {
+		return nil, err
+	}
+	end := len(buf)
+	if at := openLogin(buf, layout, tty); at >= 0 {
+		if cString(buf[at+44:at+76]) == username {
+			end = at
+		}
+	} else if !switched {
+		end = max(0, newestLogin(buf, layout, username))
+	}
+	at := newestLogin(buf[:end], layout, username)
+	if at < 0 {
+		return nil, nil
+	}
+	return loginFrom(buf[at:at+layout.size], layout), nil
+}
+
+// switchedUser reports whether uid belongs to someone other than the user who
+// logged in. loginuid is the content of /proc/self/loginuid, which sudo and su
+// leave alone. It is 4294967295 for a process that no login started.
+func switchedUser(loginuid string, uid int) bool {
+	id, err := strconv.ParseUint(strings.TrimSpace(loginuid), 10, 32)
+	return err == nil && id != math.MaxUint32 && id != uint64(uid) //nolint:gosec // uids are not negative on Linux
+}
+
+// readWtmpTail reads the newest whole records.
+func readWtmpTail(r io.ReadSeeker, layout utmpLayout) ([]byte, error) {
 	size, err := r.Seek(0, io.SeekEnd)
 	if err != nil {
 		return nil, err
@@ -54,39 +89,41 @@ func scanWtmp(r io.ReadSeeker, layout utmpLayout, username, tty string) (*LastLo
 	}
 	// A torn final write leaves a partial record; walking back from it
 	// would misread every record before it.
-	buf = buf[:len(buf)-len(buf)%layout.size]
-
-	// Without a record on tty, the user's newest login is taken to be
-	// the current session and the one before it is the answer.
-	var fallback *LastLoginInfo
-	seen := 0
-	for off := len(buf) - layout.size; off >= 0; off -= layout.size {
-		rec := buf[off : off+layout.size]
-		if binary.NativeEndian.Uint16(rec[0:2]) != utmpUserProc || cString(rec[44:76]) != username {
-			continue
-		}
-		seen++
-		line := cString(rec[8:40])
-		if tty != "" && line == tty {
-			// The current session; the next older login is the answer.
-			return olderLogin(buf[:off], layout, username), nil
-		}
-		if seen == 2 {
-			fallback = loginFrom(rec, layout)
-		}
-	}
-	return fallback, nil
+	return buf[:len(buf)-len(buf)%layout.size], nil
 }
 
-// olderLogin returns the newest login by username in buf.
-func olderLogin(buf []byte, layout utmpLayout, username string) *LastLoginInfo {
+// openLogin returns the offset of the login that is still open on tty, or -1.
+// A logout on tty closes it, and a reboot closes every login.
+func openLogin(buf []byte, layout utmpLayout, tty string) int {
+	if tty == "" {
+		return -1
+	}
 	for off := len(buf) - layout.size; off >= 0; off -= layout.size {
-		rec := buf[off : off+layout.size]
-		if binary.NativeEndian.Uint16(rec[0:2]) == utmpUserProc && cString(rec[44:76]) == username {
-			return loginFrom(rec, layout)
+		kind := binary.NativeEndian.Uint16(buf[off:])
+		if kind == utmpBootTime {
+			return -1
+		}
+		if cString(buf[off+8:off+40]) != tty {
+			continue
+		}
+		switch kind {
+		case utmpUserProc:
+			return off
+		case utmpDeadProc:
+			return -1
 		}
 	}
-	return nil
+	return -1
+}
+
+// newestLogin returns the offset of the newest login by username, or -1.
+func newestLogin(buf []byte, layout utmpLayout, username string) int {
+	for off := len(buf) - layout.size; off >= 0; off -= layout.size {
+		if binary.NativeEndian.Uint16(buf[off:]) == utmpUserProc && cString(buf[off+44:off+76]) == username {
+			return off
+		}
+	}
+	return -1
 }
 
 func loginFrom(rec []byte, layout utmpLayout) *LastLoginInfo {

@@ -116,13 +116,13 @@ func FuzzScanWtmp(f *testing.F) {
 	blankUser32.Write(makeFuzzWtmpRecord(utmpCompat32, utmpUserProc, "pts/0", "", "host1", now.Add(-time.Hour)))
 	blankUser32.Write(makeFuzzWtmpRecord(utmpCompat32, utmpUserProc, "pts/1", "", "host2", now))
 
-	f.Add(valid32.Bytes(), "alice", "pts/2", false, []byte{1, 2, 3})
-	f.Add(valid64.Bytes(), "bob", "pts/0", true, []byte{0, 0, 0, 0, 0})
-	f.Add([]byte{}, "alice", "", false, []byte{9, 9})
-	f.Add(make([]byte, 384), "", "pts/0", false, []byte{})
-	f.Add(blankUser32.Bytes(), "", "pts/1", false, []byte{})
+	f.Add(valid32.Bytes(), "alice", "pts/2", false, false, []byte{1, 2, 3})
+	f.Add(valid64.Bytes(), "bob", "pts/0", true, false, []byte{0, 0, 0, 0, 0})
+	f.Add([]byte{}, "alice", "", false, true, []byte{9, 9})
+	f.Add(make([]byte, 384), "", "pts/0", false, false, []byte{})
+	f.Add(blankUser32.Bytes(), "", "pts/1", false, false, []byte{})
 
-	f.Fuzz(func(t *testing.T, data []byte, username, tty string, native64 bool, tail []byte) {
+	f.Fuzz(func(t *testing.T, data []byte, username, tty string, native64, switched bool, tail []byte) {
 		layout := utmpCompat32
 		if native64 {
 			layout = utmpNative64
@@ -138,7 +138,7 @@ func FuzzScanWtmp(f *testing.F) {
 		}
 		aligned := data[:len(data)-len(data)%layout.size]
 
-		got, err := scanWtmp(bytes.NewReader(aligned), layout, username, tty)
+		got, err := scanWtmp(bytes.NewReader(aligned), layout, username, tty, switched)
 		if err != nil {
 			t.Fatalf("scanWtmp unexpected error: %v", err)
 		}
@@ -146,7 +146,7 @@ func FuzzScanWtmp(f *testing.F) {
 		// Metamorphic invariant: appending a torn trailing partial record must not
 		// change the parsed result.
 		withTail := append(append([]byte{}, aligned...), tail...)
-		gotTail, err := scanWtmp(bytes.NewReader(withTail), layout, username, tty)
+		gotTail, err := scanWtmp(bytes.NewReader(withTail), layout, username, tty, switched)
 		if err != nil {
 			t.Fatalf("scanWtmp(withTail) unexpected error: %v", err)
 		}
@@ -167,8 +167,8 @@ func FuzzScanWtmp(f *testing.F) {
 			}
 		}
 
-		// Counting invariant: fewer than 2 USER_PROCESS records for username
-		// can never produce a previous login.
+		// Counting invariant: one USER_PROCESS record for username can only
+		// be a previous login if someone else logged in to this session.
 		matches := 0
 		for off := 0; off+layout.size <= len(aligned); off += layout.size {
 			rec := aligned[off : off+layout.size]
@@ -176,7 +176,11 @@ func FuzzScanWtmp(f *testing.F) {
 				matches++
 			}
 		}
-		if matches < 2 && got != nil {
+		need := 2
+		if at := openLogin(aligned, layout, tty); at >= 0 && cString(aligned[at+44:at+76]) != username || at < 0 && switched {
+			need = 1
+		}
+		if matches < need && got != nil {
 			t.Fatalf("scanWtmp returned %+v with only %d matching records", got, matches)
 		}
 	})
