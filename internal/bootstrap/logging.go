@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"fmt"
 	"io"
+	"os"
 )
 
 func logStatus(w io.Writer, action Action, configPath, backupPath string) {
@@ -14,7 +15,11 @@ func logStatus(w io.Writer, action Action, configPath, backupPath string) {
 	case ActionCreated:
 		fmt.Fprintf(w, "sysgreet bootstrap: created default config at %s\n", configPath)
 	case ActionKept:
-		fmt.Fprintf(w, "sysgreet bootstrap: keeping existing config at %s\n", configPath)
+		note := ""
+		if _, err := os.Stat(configPath); err != nil {
+			note = ", a link to a file that is missing"
+		}
+		fmt.Fprintf(w, "sysgreet bootstrap: keeping existing config at %s%s\n", configPath, note)
 	case ActionOverwritten:
 		fmt.Fprintf(w, "sysgreet bootstrap: overwrote config at %s (backup: %s)\n", configPath, backupPath)
 	case ActionSkipped:

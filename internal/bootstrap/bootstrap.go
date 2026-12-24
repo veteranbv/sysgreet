@@ -88,6 +88,11 @@ func Bootstrap(ctx context.Context, cfgPath string, ioCfg IO, opts Options) (Res
 	}
 
 	info, statErr := os.Stat(cfgPath)
+	if errors.Is(statErr, fs.ErrNotExist) {
+		// A link whose target is missing, say on a drive that is not mounted,
+		// is still the user's config.
+		info, statErr = os.Lstat(cfgPath)
+	}
 	if statErr == nil {
 		if info.IsDir() {
 			return result, fmt.Errorf("bootstrap: config path %s is a directory", cfgPath)

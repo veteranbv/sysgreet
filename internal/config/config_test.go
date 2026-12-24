@@ -191,6 +191,30 @@ func TestDefaultWritePathIsTheConfigInUse(t *testing.T) {
 	}
 }
 
+func TestDefaultWritePathFindsALinkToAMissingFile(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("SYSGREET_CONFIG", "")
+	for _, name := range []string{".sysgreet.yaml", ".sysgreet.yml"} {
+		if err := os.Symlink(filepath.Join(home, "missing", name), filepath.Join(home, name)); err != nil {
+			t.Skipf("cannot create links here: %v", err)
+		}
+	}
+	if got, want := DefaultWritePath(), filepath.Join(home, ".sysgreet.yaml"); got != want {
+		t.Fatalf("DefaultWritePath() = %q, want the first link, %q", got, want)
+	}
+
+	// A config that Load can read comes before any broken link.
+	want := filepath.Join(home, ".sysgreet.toml")
+	if err := os.WriteFile(want, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := DefaultWritePath(); got != want {
+		t.Fatalf("DefaultWritePath() = %q, want the config in use, %q", got, want)
+	}
+}
+
 func TestLoad_MaxWidthFromYAML(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
