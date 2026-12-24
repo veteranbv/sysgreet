@@ -133,6 +133,62 @@ func TestDefaultWritePathFallsBackToHome(t *testing.T) {
 	}
 }
 
+// --init-config writes to DefaultWritePath. If that is not the file Load
+// reads, the new config silently replaces the one in use.
+func TestDefaultWritePathIsTheConfigInUse(t *testing.T) {
+	const yamlFont, tomlFont = "ascii:\n  font: slant\n", "[ascii]\nfont = \"slant\"\n"
+	tests := []struct {
+		name  string
+		files map[string]string
+		dirs  []string
+		want  string
+	}{
+		{name: "config.yaml", files: map[string]string{".config/sysgreet/config.yaml": yamlFont}, want: ".config/sysgreet/config.yaml"},
+		{name: "config.yml", files: map[string]string{".config/sysgreet/config.yml": yamlFont}, want: ".config/sysgreet/config.yml"},
+		{name: "config.toml", files: map[string]string{".config/sysgreet/config.toml": tomlFont}, want: ".config/sysgreet/config.toml"},
+		{name: "dotfile yaml", files: map[string]string{".sysgreet.yaml": yamlFont}, want: ".sysgreet.yaml"},
+		{name: "dotfile yml", files: map[string]string{".sysgreet.yml": yamlFont}, want: ".sysgreet.yml"},
+		{name: "dotfile toml", files: map[string]string{".sysgreet.toml": tomlFont}, want: ".sysgreet.toml"},
+		{
+			name:  "first of two",
+			files: map[string]string{".config/sysgreet/config.toml": tomlFont, ".sysgreet.yaml": yamlFont},
+			want:  ".config/sysgreet/config.toml",
+		},
+		{
+			name:  "a directory is not a config",
+			files: map[string]string{".sysgreet.yaml": yamlFont},
+			dirs:  []string{".config/sysgreet/config.yaml"},
+			want:  ".sysgreet.yaml",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home)
+			t.Setenv("SYSGREET_CONFIG", "")
+			for _, dir := range append(tt.dirs, ".config/sysgreet") {
+				if err := os.MkdirAll(filepath.Join(home, dir), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for rel, content := range tt.files {
+				if err := os.WriteFile(filepath.Join(home, rel), []byte(content), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			want := filepath.Join(home, tt.want)
+			if cfg, used, err := Load(); err != nil || used != want || cfg.ASCII.Font != "slant" {
+				t.Fatalf("Load() used %q with font %q, err %v; want %q", used, cfg.ASCII.Font, err, want)
+			}
+			if got := DefaultWritePath(); got != want {
+				t.Fatalf("DefaultWritePath() = %q, want the config in use, %q", got, want)
+			}
+		})
+	}
+}
+
 func TestLoad_MaxWidthFromYAML(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)

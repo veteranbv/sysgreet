@@ -162,7 +162,7 @@ Sysgreet looks for configuration in this order:
    sysgreet uses built-in defaults rather than silently reading another
    config.
 2. `~/.config/sysgreet/config.yaml` (or `.yml`, `.toml`)
-3. `~/.sysgreet.yaml` / `.toml`
+3. `~/.sysgreet.yaml` (or `.yml`, `.toml`)
 
 Example YAML:
 
@@ -213,9 +213,9 @@ To get an editable starter config, run it once explicitly:
 sysgreet --init-config        # writes ~/.config/sysgreet/config.yaml
 ```
 
-- If the file already exists, an interactive run asks whether to
-  `[K]eep`, `[O]verwrite` or `[C]ancel`. Without a terminal it keeps the
-  existing file.
+- If you already have a config at any of the default paths above, that file
+  is the one it works on. An interactive run asks whether to `[K]eep`,
+  `[O]verwrite` or `[C]ancel`. Without a terminal it keeps the existing file.
 - `--config-policy keep|overwrite|prompt` (or `SYSGREET_CONFIG_POLICY`)
   decides ahead of time. The flag wins over the environment variable.
 - Overwriting renames the old file to a timestamped `.bak` first. Backups are

@@ -2,6 +2,7 @@ package collectors
 
 import (
 	"context"
+	"os"
 	"time"
 )
 
@@ -139,6 +140,10 @@ func (p Providers) Gather(ctx context.Context) Snapshot {
 	}
 
 	var snap Snapshot
+	// The banner is built around the host name. Reading it is a single cheap
+	// call, so it must not be lost when the full system probe fails or misses
+	// the deadline.
+	snap.System.Hostname, _ = os.Hostname()
 	for range jobs {
 		select {
 		case fn := <-results:

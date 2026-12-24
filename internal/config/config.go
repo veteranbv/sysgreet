@@ -120,17 +120,26 @@ func defaultConfigPaths() []string {
 	}
 }
 
+// DefaultWritePath returns where a starter config belongs: the explicit path
+// if there is one, else the config Load would read, else the first default
+// path. Load stops at the first file it finds, so writing to an earlier path
+// would silently replace a config the user already has. It returns "" when
+// there is no home directory to write to.
 func DefaultWritePath() string {
 	if custom := os.Getenv("SYSGREET_CONFIG"); custom != "" {
 		return expandPath(custom)
 	}
-	for _, candidate := range defaultConfigPaths() {
-		if candidate == "" {
-			continue
+	candidates := defaultConfigPaths()
+	for _, candidate := range candidates {
+		path := expandPath(candidate)
+		if info, err := os.Stat(path); err == nil && !info.IsDir() {
+			return path
 		}
-		return expandPath(candidate)
 	}
-	return ""
+	if len(candidates) == 0 {
+		return ""
+	}
+	return expandPath(candidates[0])
 }
 
 func expandPath(p string) string {

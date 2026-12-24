@@ -80,6 +80,49 @@ func TestInitConfigPoliciesWithoutTerminal(t *testing.T) {
 	}
 }
 
+// A config at a default path other than the first one is still an existing
+// config: the policy applies to it, and no second file may take its place.
+func TestInitConfigUsesExistingConfigAtAnotherDefaultPath(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping policy integration in short mode")
+	}
+
+	bin := buildBinary(t)
+	home := t.TempDir()
+	cfgPath := filepath.Join(home, ".sysgreet.toml")
+	custom := "[ascii]\nfont = \"standard\"\n# MY CUSTOM\n"
+	if err := os.WriteFile(cfgPath, []byte(custom), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	initConfig := func(policy string) {
+		t.Helper()
+		_, stderr, err := runSysgreet(t, bin, home, "", nil, "--init-config", "--config-policy", policy)
+		if err != nil || !strings.Contains(stderr, cfgPath) {
+			t.Fatalf("%s: want success naming %s, got err=%v stderr=%q", policy, cfgPath, err, stderr)
+		}
+		if _, err := os.Stat(filepath.Join(home, ".config", "sysgreet", "config.yaml")); err == nil {
+			t.Fatalf("%s: a second config now hides %s", policy, cfgPath)
+		}
+	}
+
+	initConfig("keep")
+	if got, _ := os.ReadFile(cfgPath); string(got) != custom {
+		t.Fatalf("keep changed the config:\n%s", got)
+	}
+
+	initConfig("overwrite")
+	if got, _ := os.ReadFile(cfgPath); !strings.Contains(string(got), "[ascii]") || strings.Contains(string(got), "MY CUSTOM") {
+		t.Fatalf("overwrite should leave the defaults, in TOML:\n%s", got)
+	}
+	backups, _ := filepath.Glob(cfgPath + ".bak-*")
+	if len(backups) != 1 {
+		t.Fatalf("expected one backup, got %v", backups)
+	}
+	if got, _ := os.ReadFile(backups[0]); string(got) != custom {
+		t.Fatalf("the backup is not the original config:\n%s", got)
+	}
+}
+
 // Shell rc files run for scp, rsync, and sftp too. In a non-interactive SSH
 // session the banner must stay silent unless forced.
 func TestNonInteractiveSSHSessionIsSilent(t *testing.T) {

@@ -2,6 +2,8 @@ package collectors
 
 import (
 	"context"
+	"errors"
+	"os"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -82,7 +84,7 @@ func TestGatherAllStragglersDrain(t *testing.T) {
 		if elapsed := time.Since(start); elapsed != gatherTimeout {
 			t.Errorf("Gather took %v; want exactly the %v deadline", elapsed, gatherTimeout)
 		}
-		if snap.System.Hostname != "" || snap.Network.Primary != nil || snap.Session.RemoteAddr != "" || snap.LastLogin != nil {
+		if snap.System.Hostname == "late" || snap.Network.Primary != nil || snap.Session.RemoteAddr != "" || snap.LastLogin != nil {
 			t.Errorf("stragglers applied after the deadline: %+v", snap)
 		}
 		time.Sleep(time.Minute)
@@ -142,6 +144,36 @@ func TestGatherToleratesHangingCollector(t *testing.T) {
 		time.Sleep(time.Minute)
 		synctest.Wait()
 	})
+}
+
+// The banner is built around the host name, so it must not depend on the rest
+// of the system probe finishing in time or at all.
+func TestGatherKeepsHostnameWithoutSystemProbe(t *testing.T) {
+	want, err := os.Hostname()
+	if err != nil || want == "" {
+		t.Fatalf("no host name to compare with: %q, %v", want, err)
+	}
+	for name, collector := range map[string]SystemCollector{
+		"probe misses the deadline": hangingSystemCollector{},
+		"probe fails":               failingSystemCollector{},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				snap := Providers{System: collector}.Gather(context.Background())
+				if snap.System.Hostname != want {
+					t.Errorf("Hostname = %q, want %q", snap.System.Hostname, want)
+				}
+				time.Sleep(time.Minute)
+				synctest.Wait()
+			})
+		})
+	}
+}
+
+type failingSystemCollector struct{}
+
+func (failingSystemCollector) CollectSystem(context.Context) (SystemInfo, error) {
+	return SystemInfo{}, errors.New("probe failed")
 }
 
 type slowSystemCollector struct{}
