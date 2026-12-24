@@ -1,8 +1,10 @@
 package config
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -11,6 +13,8 @@ import (
 	"github.com/pelletier/go-toml/v2"
 	"gopkg.in/yaml.v3"
 )
+
+const extTOML = ".toml"
 
 var (
 	errUnsupportedFormat = errors.New("unsupported config format")
@@ -48,8 +52,11 @@ func Load() (Config, string, error) {
 		}
 		if err != nil {
 			// A missing default path is normal; a path the user named that
-			// exists but cannot be used deserves a warning.
-			if explicit && !errors.Is(err, os.ErrNotExist) {
+			// cannot be used deserves a warning.
+			if explicit {
+				if errors.Is(err, os.ErrNotExist) {
+					err = errors.New("no such file")
+				}
 				loadErr = fmt.Errorf("%s: %w", expanded, err)
 				break
 			}
@@ -74,18 +81,34 @@ func readRaw(path string) (rawConfig, error) {
 	if err != nil {
 		return rawConfig{}, fmt.Errorf("read config: %w", err)
 	}
-	return parseRaw(filepath.Ext(path), data)
+	raw, err := parseRaw(filepath.Ext(path), data)
+	if err == nil && os.Getenv("SYSGREET_DEBUG") != "" {
+		for _, problem := range unknownKeys(filepath.Ext(path), data) {
+			log.Printf("sysgreet config: %s: %s", path, problem) //nolint:gosec // G706: the path and keys are from the user's own config
+		}
+	}
+	return raw, err
 }
 
 func parseRaw(ext string, data []byte) (rawConfig, error) {
 	var raw rawConfig
+	// Some Windows editors start a file with a byte order mark, which TOML does not allow.
+	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 	switch strings.ToLower(ext) {
 	case ".yaml", ".yml":
 		if err := yaml.Unmarshal(data, &raw); err != nil {
+			// This error puts each problem on a line of its own.
+			if typeErr := (*yaml.TypeError)(nil); errors.As(err, &typeErr) {
+				err = errors.New(strings.Join(typeErr.Errors, "; "))
+			}
 			return raw, fmt.Errorf("parse yaml config: %w", err)
 		}
-	case ".toml":
+	case extTOML:
 		if err := toml.Unmarshal(data, &raw); err != nil {
+			if decodeErr := (*toml.DecodeError)(nil); errors.As(err, &decodeErr) {
+				line, _ := decodeErr.Position()
+				err = fmt.Errorf("line %d: %w", line, err)
+			}
 			return raw, fmt.Errorf("parse toml config: %w", err)
 		}
 	default:
@@ -94,10 +117,38 @@ func parseRaw(ext string, data []byte) (rawConfig, error) {
 	return raw, nil
 }
 
+// unknownKeys lists the keys that have no effect, such as a misspelled one. A normal run says
+// nothing about them, because a config can be shared with a newer version that knows more keys.
+func unknownKeys(ext string, data []byte) []string {
+	var raw rawConfig
+	var problems []string
+	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
+	if strings.ToLower(ext) == extTOML {
+		err := toml.NewDecoder(bytes.NewReader(data)).DisallowUnknownFields().Decode(&raw)
+		if missing := (*toml.StrictMissingError)(nil); errors.As(err, &missing) {
+			for _, e := range missing.Errors {
+				line, _ := e.Position()
+				problems = append(problems, fmt.Sprintf("line %d: unknown key %s", line, strings.Join(e.Key(), ".")))
+			}
+		}
+		return problems
+	}
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	decoder.KnownFields(true)
+	if typeErr := (*yaml.TypeError)(nil); errors.As(decoder.Decode(&raw), &typeErr) {
+		for _, e := range typeErr.Errors {
+			// "line 3: field memmory not found in type config.rawDisplay"
+			problem, _, _ := strings.Cut(e, " not found in type ")
+			problems = append(problems, strings.Replace(problem, ": field ", ": unknown key ", 1))
+		}
+	}
+	return problems
+}
+
 // SupportedPath reports whether path has an extension Load can parse.
 func SupportedPath(path string) bool {
 	switch strings.ToLower(filepath.Ext(path)) {
-	case ".yaml", ".yml", ".toml":
+	case ".yaml", ".yml", extTOML:
 		return true
 	}
 	return false

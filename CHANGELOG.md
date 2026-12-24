@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- **Config problems are reported** - A `--config` or `SYSGREET_CONFIG` path that does not exist was ignored in silence. It now prints the warning that v1.3.0 announced. The warning stays on one line when a config has several mistakes, and it gives the line for TOML too. `SYSGREET_DEBUG=1` lists misspelled and unknown keys. A TOML file that starts with a byte order mark, as some Windows editors write, is now read.
 - **Terminals that report no size** - Serial consoles and terminals opened by a script can report 0 columns. The banner was then drawn at full width and wrapped. It now assumes 80 columns there, unless `COLUMNS` is set.
 - **"Last login" after `sudo -i` and in new panes** - In a root shell opened with `sudo -i` it could show the login before the last one. In a new tmux pane or tab it could show a much older login, or nothing, when its terminal name had been used before. It now checks whether the login on the terminal is still open, and who logged in.
 - **`--text` keeps every character** - The default font and ANSI Shadow have no glyph for `" ' + = \ { | } ~` and the backtick, and Blocks has none for `$`. Those characters vanished: `DON'T` came out as `DONT` and `C++` as `C`. Text with such a character is now drawn in the `standard` font.
