@@ -147,6 +147,9 @@ sysgreet --no-color            # Plain output (NO_COLOR works too)
 sysgreet --config ~/alt.yaml   # Point at a specific config file
 ```
 
+The default font has no glyph for some characters, such as `'` and `+`. Text
+with one of them is drawn in the `standard` font.
+
 > **Tip:** Use `--text` to create custom banners for different environments, reminders, or just for fun. Great for distinguishing production boxes, marking maintenance windows, or adding personality to your terminals.
 
 ![Text mode example](media/text.png)
