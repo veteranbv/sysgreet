@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -35,18 +36,17 @@ func Load() (Config, string, error) {
 	// different config file the user didn't ask for.
 	explicit := false
 	if custom := os.Getenv("SYSGREET_CONFIG"); custom != "" {
-		candidatePaths = []string{custom}
+		candidatePaths = []string{expandPath(custom)}
 		explicit = true
 	}
 
 	var usedPath string
 	var loadErr error
-	for _, p := range candidatePaths {
-		if p == "" {
+	for _, path := range candidatePaths {
+		if path == "" {
 			continue
 		}
-		expanded := expandPath(p)
-		info, err := os.Stat(expanded) //nolint:gosec // G703: the path is the user's own config, chosen by them
+		info, err := os.Stat(path) //nolint:gosec // G703: the path is the user's own config, chosen by them
 		if err == nil && info.IsDir() {
 			err = errors.New("is a directory")
 		}
@@ -57,22 +57,23 @@ func Load() (Config, string, error) {
 				if errors.Is(err, os.ErrNotExist) {
 					err = errors.New("no such file")
 				}
-				loadErr = fmt.Errorf("%s: %w", expanded, err)
+				loadErr = fmt.Errorf("%s: %w", path, err)
 				break
 			}
 			continue
 		}
-		raw, err := readRaw(expanded)
+		raw, err := readRaw(path)
 		if err != nil {
-			loadErr = fmt.Errorf("%s: %w", expanded, err)
+			loadErr = fmt.Errorf("%s: %w", path, err)
 			break
 		}
 		mergeConfig(&cfg, raw)
-		usedPath = expanded
+		usedPath = path
 		break
 	}
 
 	applyEnvOverrides(&cfg)
+	cfg.Layout.Sections = sectionNames(cfg.Layout.Sections)
 	return cfg, usedPath, loadErr
 }
 
@@ -182,8 +183,7 @@ func DefaultWritePath() string {
 	}
 	candidates := defaultConfigPaths()
 	brokenLink := ""
-	for _, candidate := range candidates {
-		path := expandPath(candidate)
+	for _, path := range candidates {
 		info, err := os.Stat(path)
 		if err == nil && !info.IsDir() {
 			return path
@@ -200,9 +200,12 @@ func DefaultWritePath() string {
 	if len(candidates) == 0 {
 		return ""
 	}
-	return expandPath(candidates[0])
+	return candidates[0]
 }
 
+// expandPath resolves ~ and environment variables in a path the user typed.
+// The default paths are real paths already, and a home folder can have a $ in
+// its name.
 func expandPath(p string) string {
 	if p == "~" || strings.HasPrefix(p, "~/") || strings.HasPrefix(p, `~\`) {
 		home, err := os.UserHomeDir()
@@ -214,6 +217,20 @@ func expandPath(p string) string {
 		}
 	}
 	return os.ExpandEnv(p)
+}
+
+// sectionNames makes section names lower case, as the builders know them. An
+// unknown name has no effect, like an unknown key, so only debugging shows it.
+func sectionNames(names []string) []string {
+	known := Default().Layout.Sections
+	cleaned := make([]string, len(names))
+	for i, name := range names {
+		cleaned[i] = strings.ToLower(strings.TrimSpace(name))
+		if !slices.Contains(known, cleaned[i]) && os.Getenv("SYSGREET_DEBUG") != "" {
+			log.Printf("sysgreet config: unknown section %q", name)
+		}
+	}
+	return cleaned
 }
 
 func mergeConfig(base *Config, override rawConfig) {
