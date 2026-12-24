@@ -23,21 +23,18 @@ func NewSystemCollector() SystemCollector {
 
 // CollectSystem implements SystemCollector.
 func (DefaultSystemCollector) CollectSystem(ctx context.Context) (SystemInfo, error) {
-	info, err := host.InfoWithContext(ctx)
-	if err != nil {
-		// gopsutil fails the whole call when one probe (for example
-		// virtualization detection) fails; keep whatever it gathered.
-		recordError("system", err)
-		if info == nil {
-			info = &host.InfoStat{}
-		}
+	// Ask for each fact on its own. host.Info runs nine probes, returns
+	// nothing if one fails, and spends most of its time on a machine ID that
+	// the banner never shows.
+	hostname, err := os.Hostname()
+	recordError("hostname", err)
+	platform, _, version, err := host.PlatformInformationWithContext(ctx)
+	recordError("platform", err)
+	if platform == "" {
+		platform = runtime.GOOS
 	}
-	if info.Hostname == "" {
-		info.Hostname, _ = os.Hostname()
-	}
-	if info.Platform == "" {
-		info.Platform = runtime.GOOS
-	}
+	uptime, err := host.UptimeWithContext(ctx)
+	recordError("uptime", err)
 
 	var currentUser, homeDir string
 	isRoot := false
@@ -49,15 +46,14 @@ func (DefaultSystemCollector) CollectSystem(ctx context.Context) (SystemInfo, er
 
 	// Convert uptime safely from uint64 to int64 for time.Duration
 	// Cap at max int64 to prevent overflow (292 years)
-	uptime := info.Uptime
 	if uptime > uint64(1<<63-1) {
 		uptime = uint64(1<<63 - 1)
 	}
 
 	return SystemInfo{
-		Hostname:    info.Hostname,
-		OS:          osName(info.Platform, info.PlatformVersion),
-		OSVersion:   info.PlatformVersion,
+		Hostname:    hostname,
+		OS:          osName(platform, version),
+		OSVersion:   version,
 		Arch:        runtime.GOARCH,
 		Uptime:      time.Duration(uptime) * time.Second, //nolint:gosec // G115: Overflow protected above (capped at max int64)
 		CurrentUser: currentUser,

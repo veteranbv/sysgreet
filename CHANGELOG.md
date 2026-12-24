@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- **Uptime and OS version no longer depend on unrelated facts** - sysgreet asked the system for nine facts at once and got nothing if one of them failed. On a Mac this happened when a job ran it with a short `PATH`, such as cron's. It now asks only for what the banner shows. On a Mac the banner is also faster: 14 ms instead of 37 ms in one test.
 - **`--init-config` keeps a link to a missing config** - With a config linked from a dotfiles folder that was not there yet, `--init-config` replaced the link with a starter file, even with `--config-policy keep`. The link now counts as an existing config: `keep` leaves it alone, and `overwrite` moves it to a backup first.
 - **Config problems are reported** - A `--config` or `SYSGREET_CONFIG` path that does not exist was ignored in silence. It now prints the warning that v1.3.0 announced. The warning stays on one line when a config has several mistakes, and it gives the line for TOML too. `SYSGREET_DEBUG=1` lists misspelled and unknown keys. A TOML file that starts with a byte order mark, as some Windows editors write, is now read.
 - **Terminals that report no size** - Serial consoles and terminals opened by a script can report 0 columns. The banner was then drawn at full width and wrapped. It now assumes 80 columns there, unless `COLUMNS` is set.

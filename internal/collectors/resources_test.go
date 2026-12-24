@@ -32,6 +32,23 @@ func TestResourceCollectorReturnsMetrics(t *testing.T) {
 	}
 }
 
+func TestSystemCollectorDoesNotNeedHelperPrograms(t *testing.T) {
+	// A job started by cron or launchd can have a short PATH. Without a helper
+	// program, only the fact that it provides may be missing.
+	t.Setenv("PATH", t.TempDir())
+	info, err := NewSystemCollector().CollectSystem(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	hostname, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Hostname != hostname || info.OS == "" || info.Uptime <= 0 || info.CurrentUser == "" {
+		t.Fatalf("facts are missing: %+v", info)
+	}
+}
+
 // The gather tests run on synctest's virtual clock: the stubs' sleeps and
 // Gather's deadline are exact, so the bounds below cannot flake on a slow
 // runner.
