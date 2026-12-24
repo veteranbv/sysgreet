@@ -39,7 +39,7 @@ jobs:
           fi
           docs_only="true"
           for f in "${files[@]}"; do
-            if [[ ! "$f" =~ ^(docs/.*\.md|README\.md|CONTRIBUTING\.md|CHANGELOG\.md)$ ]]; then
+            if [[ ! "$f" =~ ^(docs/.*\.md|README\.md|CONTRIBUTING\.md)$ ]]; then
               docs_only="false"
               break
             fi
