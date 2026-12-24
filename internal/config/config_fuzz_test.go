@@ -18,6 +18,7 @@ func FuzzParseAndMergeConfig(f *testing.F) {
 	f.Add([]byte(""), true)
 	f.Add([]byte("display:\n  hostname: false\nlayout:\n  max_width: 80\n"), false)
 	f.Add([]byte("layout:\n  max_width: -5\nascii:\n  font: \"\"\n  gradient: []\n"), false)
+	f.Add([]byte("ascii:\n  color: red\n  gradient: []\n"), false)
 	f.Add([]byte("ascii: [oops"), false)
 	f.Add([]byte("[display]\nhostname = false\n[layout]\nmax_width = 100\nsections = [\"system\", \"network\"]\n"), true)
 	f.Add([]byte("[layout]\nmax_width = -1\n[ascii]\nfont = \"\"\ngradient = []\n"), true)
@@ -50,7 +51,7 @@ func FuzzParseAndMergeConfig(f *testing.F) {
 		if len(cfg.Layout.Sections) == 0 {
 			t.Fatalf("mergeConfig cleared Layout.Sections")
 		}
-		if len(cfg.ASCII.Gradient) == 0 {
+		if len(cfg.ASCII.Gradient) == 0 && cfg.ASCII.Color == "" {
 			t.Fatalf("mergeConfig cleared ASCII.Gradient")
 		}
 		if cfg.Version == "" {

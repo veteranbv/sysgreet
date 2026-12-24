@@ -345,3 +345,38 @@ func TestLoad_NoHomeReadsNothingRelative(t *testing.T) {
 		t.Fatalf("without a home directory no relative config may be read, used %q", used)
 	}
 }
+
+func TestLoad_ColorReplacesTheGradientBeforeIt(t *testing.T) {
+	standard := strings.Join(Default().ASCII.Gradient, ",")
+	cases := []struct {
+		name, file, env         string
+		wantColor, wantGradient string
+	}{
+		{"nothing set", "", "", "", standard},
+		{"color in the file", "color: red", "", "red", ""},
+		{"color and an empty gradient", "color: red\n  gradient: []", "", "red", ""},
+		{"gradient next to the color wins", "color: red\n  gradient: [green, blue]", "", "red", "green,blue"},
+		{"only an empty gradient", "gradient: []", "", "", standard},
+		{"empty color", "color: ''", "", "", standard},
+		{"environment", "", "red", "red", ""},
+		{"environment over a gradient in the file", "gradient: [green, blue]", "red", "red", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			t.Setenv("SYSGREET_ASCII_COLOR", tc.env)
+			path := filepath.Join(t.TempDir(), "config.yaml")
+			if err := os.WriteFile(path, []byte("ascii:\n  font: standard\n  "+tc.file+"\n"), 0o600); err != nil {
+				t.Fatalf("write config: %v", err)
+			}
+			t.Setenv("SYSGREET_CONFIG", path)
+			cfg, _, err := Load()
+			if err != nil {
+				t.Fatalf("load: %v", err)
+			}
+			if got := strings.Join(cfg.ASCII.Gradient, ","); cfg.ASCII.Color != tc.wantColor || got != tc.wantGradient {
+				t.Errorf("color %q, gradient %q, want %q and %q", cfg.ASCII.Color, got, tc.wantColor, tc.wantGradient)
+			}
+		})
+	}
+}
