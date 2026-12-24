@@ -161,9 +161,9 @@ with one of them is drawn in the `standard` font.
 Sysgreet looks for configuration in this order:
 
 1. `--config` flag or `SYSGREET_CONFIG` environment variable (absolute or
-   `~/` paths). An explicit path is exclusive — if the file is missing,
-   sysgreet uses built-in defaults rather than silently reading another
-   config.
+   `~/` paths). An explicit path is exclusive: if the file is missing,
+   sysgreet warns and uses built-in defaults rather than silently reading
+   another config.
 2. `~/.config/sysgreet/config.yaml` (or `.yml`, `.toml`)
 3. `~/.sysgreet.yaml` (or `.yml`, `.toml`)
 
@@ -210,7 +210,9 @@ use `SYSGREET_ASCII_COLOR`. See
 
 A normal run never writes files or prompts: with no config file, sysgreet
 uses its built-in defaults. A broken config costs a one-line warning on
-stderr and the banner renders with defaults; it never fails a login.
+stderr and the banner renders with defaults; it never fails a login. A key
+that sysgreet does not know has no effect. If a setting seems to do nothing,
+run `SYSGREET_DEBUG=1 sysgreet` to list such keys with their line numbers.
 
 To get an editable starter config, run it once explicitly:
 

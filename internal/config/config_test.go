@@ -1,6 +1,8 @@
 package config
 
 import (
+	"bytes"
+	"log"
 	os "os"
 	"path/filepath"
 	"strings"
@@ -260,8 +262,8 @@ func TestLoad_ExplicitConfigPathIsExclusive(t *testing.T) {
 	t.Setenv("SYSGREET_CONFIG", dir+"/does-not-exist.yaml")
 
 	cfg, used, err := Load()
-	if err != nil {
-		t.Fatalf("Load() error = %v", err)
+	if err == nil || !strings.HasSuffix(err.Error(), "does-not-exist.yaml: no such file") {
+		t.Fatalf("a missing explicit path should warn, got %v", err)
 	}
 	if used != "" {
 		t.Fatalf("no config should have been loaded, got %q", used)
@@ -294,6 +296,89 @@ func TestLoad_BrokenFileFallsBackToDefaults(t *testing.T) {
 	}
 	if cfg.Display.Memory {
 		t.Fatal("env overrides must still apply when the file is broken")
+	}
+}
+
+func writeConfig(t *testing.T, name, body string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SYSGREET_CONFIG", path)
+	return path
+}
+
+func TestLoad_ErrorsNameEveryLine(t *testing.T) {
+	for name, tc := range map[string]struct{ body, want string }{
+		"type.yaml":   {"layout:\n  max_width: wide\ndisplay:\n  memory: maybe\n", "parse yaml config: line 2: cannot unmarshal !!str `wide` into int; line 4: cannot unmarshal !!str `maybe` into bool"},
+		"type.toml":   {"[display]\nmemory = \"maybe\"\n", "parse toml config: line 2: "},
+		"syntax.toml": {"[display]\nos = true\nmemory =\n", "parse toml config: line 3: "},
+	} {
+		path := writeConfig(t, name, tc.body)
+		_, _, err := Load()
+		if err == nil || !strings.HasPrefix(err.Error(), path+": "+tc.want) {
+			t.Errorf("%s: error = %v, want %q", name, err, tc.want)
+		}
+	}
+}
+
+func TestLoad_AcceptsAByteOrderMark(t *testing.T) {
+	for name, body := range map[string]string{
+		"config.toml": "\xef\xbb\xbf[display]\nmemory = false\n",
+		"config.yaml": "\xef\xbb\xbfdisplay:\n  memory: false\n",
+	} {
+		path := writeConfig(t, name, body)
+		cfg, used, err := Load()
+		if err != nil || used != path || cfg.Display.Memory {
+			t.Errorf("%s: used %q, memory %t, error %v; want the file to be read", name, used, cfg.Display.Memory, err)
+		}
+	}
+}
+
+func TestLoad_ListsUnknownKeysForDebugging(t *testing.T) {
+	var logged bytes.Buffer
+	log.SetOutput(&logged)
+	log.SetFlags(0)
+	t.Cleanup(func() { log.SetOutput(os.Stderr); log.SetFlags(log.LstdFlags) })
+
+	for name, tc := range map[string]struct {
+		body string
+		want []string
+	}{
+		"typo.yaml": {"display:\n  memmory: false\n  os: false\ntheme: red\n", []string{"line 2: unknown key memmory", "line 4: unknown key theme"}},
+		"typo.toml": {"\xef\xbb\xbftheme = 1\n[display]\nmemmory = false\nos = false\n", []string{"line 1: unknown key theme", "line 3: unknown key display.memmory"}},
+		"good.yaml": {"display:\n  os: false\n", nil},
+		"good.toml": {"[display]\nos = false\n", nil},
+	} {
+		path := writeConfig(t, name, tc.body)
+		for debug, want := range map[string][]string{"": nil, "1": tc.want} {
+			logged.Reset()
+			t.Setenv("SYSGREET_DEBUG", debug)
+			cfg, _, err := Load()
+			if err != nil || cfg.Display.OS {
+				t.Errorf("%s: os %t, error %v; the known keys should still work", name, cfg.Display.OS, err)
+			}
+			text := ""
+			for _, problem := range want {
+				text += "sysgreet config: " + path + ": " + problem + "\n"
+			}
+			if logged.String() != text {
+				t.Errorf("%s with SYSGREET_DEBUG=%q logs %q, want %q", name, debug, logged.String(), text)
+			}
+		}
+	}
+}
+
+func TestExampleConfigsHaveNoUnknownKeys(t *testing.T) {
+	for _, name := range []string{"example.yaml", "example.toml"} {
+		data, err := os.ReadFile(filepath.Join("..", "..", "configs", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if problems := unknownKeys(filepath.Ext(name), data); len(problems) > 0 {
+			t.Errorf("%s: %q", name, problems)
+		}
 	}
 }
 

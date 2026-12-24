@@ -126,7 +126,7 @@ func runUtilityMode(ctx context.Context, settings runSettings) (bool, error) {
 func loadConfig(settings runSettings) config.Config {
 	cfg, _, err := config.Load()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "sysgreet: ignoring config %v; using defaults\n", err)
+		fmt.Fprintf(os.Stderr, "sysgreet: ignoring config %s; using defaults\n", strings.ReplaceAll(err.Error(), "\n", " "))
 	}
 	if settings.Font != "" {
 		cfg.ASCII.Font = settings.Font
@@ -187,7 +187,7 @@ func parseFlags() runSettings {
 		fmt.Fprintln(w, "  SYSGREET_CONFIG          Config file path (same as --config)")
 		fmt.Fprintln(w, "  SYSGREET_CONFIG_POLICY   Policy for --init-config (prompt|keep|overwrite)")
 		fmt.Fprintln(w, "  SYSGREET_DISABLE         Print nothing when set to 1/true (fleet opt-out)")
-		fmt.Fprintln(w, "  SYSGREET_DEBUG           Log collector errors to stderr")
+		fmt.Fprintln(w, "  SYSGREET_DEBUG           Log collector errors and unknown config keys to stderr")
 		fmt.Fprintln(w, "  NO_COLOR                 Disable colored output (same as --no-color)")
 		fmt.Fprintln(w, "  SYSGREET_DISPLAY_*, SYSGREET_ASCII_*, SYSGREET_LAYOUT_*, SYSGREET_NETWORK_*")
 		fmt.Fprintln(w, "                           Override individual config keys (see README)")
