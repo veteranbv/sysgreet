@@ -36,4 +36,4 @@ sections = ["header", "system", "network", "resources"]
 
 [network]
 show_interface_names = true
-max_interfaces = 3
+max_interfaces = 3 # listed besides the main one; 0 = no limit

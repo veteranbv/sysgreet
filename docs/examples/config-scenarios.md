@@ -79,10 +79,10 @@ sysgreet --json | jq -r '.sections[] | select(.key=="resources").data.memory_use
 
 If resource values appear inconsistent with native tools:
 
-1. Run `go test -run TestResourceCollectorMatchesSystemStats ./test/integration/...` on the target OS.
-2. Verify the user running `sysgreet` has permission to read filesystem metadata for the home directory.
+1. On macOS, run `go test -run TestResourceCollectorMatchesSystemStats ./test/integration/darwin` in a source checkout.
+2. Compare the disk line with `df` for the root filesystem (`/System/Volumes/Data` on macOS, the system drive on Windows). Other filesystems are not shown.
 3. Ensure no virtualization layers hide physical interfaces (VPN, container bridges). Adjust `network.max_interfaces` or disable specific sections if needed.
-4. For Windows hosts, the CPU usage calculation relies on `cpu.PercentWithContext`. When the banner runs during login scripts, the first sampling window may be noisy; run the banner twice or lower the sampling interval via configuration if necessary.
+4. On Windows, CPU usage is measured for 0.1 seconds while the banner starts. It can be high during a login; run `sysgreet` again to compare.
 
 ## Fleet Rollout
 

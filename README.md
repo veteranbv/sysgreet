@@ -27,7 +27,7 @@ instantly answered three questions:
 2. **Is this host behaving?** (Uptime, memory, disk, CPU trends)
 3. **What network path am I on?** (Primary route, relevant secondary interfaces)
 
-Sysgreet delivers those answers in under 50 ms without calling out to the
+Sysgreet usually delivers those answers in under 50 ms without calling out to the
 network or depending on external runtimes.
 
 ![Home Lab Example](media/homelab_server_example.jpg)
@@ -51,7 +51,7 @@ network or depending on external runtimes.
 - **Graceful degradation** - Missing metrics or SSH metadata simply fall back;
   the banner keeps rendering.
 - **Performance-guarded** - Collectors run in parallel under a hard 250 ms
-  deadline; the startup benchmark (<50 ms median, <80 ms p95) runs in CI and
+  deadline, CI fails if the median full banner takes longer than that, and
   process RSS stays <15 MB.
 - **Professional aesthetics** - Unicode block fonts with gradient colors —
   smooth 24-bit fades on truecolor terminals — plus automatic monochrome
@@ -196,7 +196,7 @@ layout:
 
 network:
   show_interface_names: true
-  max_interfaces: 3
+  max_interfaces: 3 # listed besides the main one; 0 = no limit
 ```
 
 Environment variables override everything (e.g.
@@ -275,11 +275,11 @@ pass `--width` to preview a specific size.
 
 ## Performance guarantees
 
-- **Startup** - `< 50 ms` median, `< 80 ms` p95 (validated by
-  `go test -bench Startup ./test/benchmarks`)
+- **Startup** - Usually `< 50 ms`. CI fails if the median full banner takes more
+  than 250 ms; `make bench` measures the work inside the program on your machine
 - **Never hangs a login** - Collectors run concurrently under a shared 250 ms
   deadline; a stuck metric source just drops its section
-- **Binary footprint** - `< 10 MB` for all release targets (GoReleaser checks)
+- **Binary footprint** - `< 10 MB` for all release targets
 - **Runtime memory** - `< 15 MB` RSS for default banner
 - **No network activity** - All data collected locally, offline-safe
 
@@ -330,8 +330,7 @@ platform-specific improvements before diving in.
   plus checksums. Every archive gets a signed build-provenance attestation;
   verify a download with
   `gh attestation verify sysgreet_*.tar.gz --repo veteranbv/sysgreet`.
-- `go install github.com/veteranbv/sysgreet@VERSION` is validated during the
-  release workflow.
+- The release workflow checks that `go install ./cmd/sysgreet` works.
 
 ---
 
