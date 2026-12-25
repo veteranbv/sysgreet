@@ -33,7 +33,7 @@ func (DefaultSystemCollector) CollectSystem(ctx context.Context) (SystemInfo, er
 	if platform == "" {
 		platform = runtime.GOOS
 	}
-	uptime, err := host.UptimeWithContext(ctx)
+	uptime, err := uptimeSeconds(ctx)
 	recordError("uptime", err)
 
 	var currentUser, homeDir string
