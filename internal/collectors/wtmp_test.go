@@ -3,6 +3,7 @@ package collectors
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
 	"testing"
 	"time"
 )
@@ -97,7 +98,7 @@ func TestScanWtmp_IgnoresPartialTrailingRecord(t *testing.T) {
 	}
 }
 
-// tmux panes, new tabs and nested shells have no wtmp record of their own;
+// Many tmux panes, new tabs and nested shells have no wtmp record of their own;
 // the newest login is the current one and must not be reported.
 func TestScanWtmp_ShellWithoutOwnRecord(t *testing.T) {
 	now := time.Now().Truncate(time.Second)
@@ -201,11 +202,59 @@ func TestScanWtmp_FindsTheCurrentSession(t *testing.T) {
 		{out, "pts/0", "", ""},
 		{in, "pts/3", "alice", "today.example"},
 	}
+	// tmux keeps running after its first login on pts/0 has ended.
+	panes := []loginEvent{
+		{in, "pts/0", "alice", "yesterday.example"},
+		{in, "pts/1", "alice", "tmux(812).%0"},
+		{out, "pts/0", "", ""},
+		{in, "pts/4", "alice", "2001:db8::9"},
+		{in, "pts/2", "alice", "tmux(812).%1"},
+	}
+	windows := func(hosts ...string) []loginEvent {
+		log := []loginEvent{{in, "pts/0", "alice", "yesterday.example"}, {out, "pts/0", "", ""}, {in, "pts/0", "alice", "today.example"}}
+		for i, host := range hosts {
+			log = append(log, loginEvent{in, fmt.Sprintf("pts/%d", i+1), "alice", host})
+		}
+		return log
+	}
 	cases := []struct {
 		name, user, tty, want string
 		log                   []loginEvent
 		switched              bool
 	}{
+		{"login after tmux panes were opened", "alice", "pts/4", "yesterday.example", panes, false},
+		{"tmux pane with a record", "alice", "pts/2", "yesterday.example", panes, false},
+		{"tmux pane of an earlier login", "alice", "pts/1", "yesterday.example", panes, false},
+		{"root shell in someone else's tmux pane", "root", "pts/9", "last-week.example", append([]loginEvent{
+			{in, "pts/7", "root", "last-week.example"},
+			{out, "pts/7", "", ""},
+			{in, "pts/8", "alice", "today.example"},
+		}, loginEvent{in, "pts/9", "alice", "tmux(812).%1"}), false},
+		{"tmux of a root shell that sudo opened", "root", "pts/9", "last-week.example", []loginEvent{
+			{in, "pts/7", "root", "last-week.example"},
+			{out, "pts/7", "", ""},
+			{in, "pts/8", "alice", "today.example"},
+			{in, "pts/9", "root", "tmux(812).%1"},
+		}, true},
+		{"mosh, which closes the SSH connection that started it", "alice", "pts/0", "yesterday.example", append(windows(), []loginEvent{
+			{in, "pts/1", "alice", "mosh [812]"},
+			{out, "pts/0", "", ""},
+			{out, "pts/1", "", ""},
+			{in, "pts/1", "alice", "2001:db8::9 via mosh [812]"},
+		}...), false},
+		{"screen and desktop terminals", "alice", "pts/9", "yesterday.example", windows(":pts/0:S.1", "today:S.2", ":0", ":0.0"), false},
+		{"login from the host itself", "alice", "pts/5", "::1", []loginEvent{
+			{in, "pts/3", "alice", "::1"},
+			{in, "pts/5", "alice", "today.example"},
+		}, false},
+		{"login over a link-local address", "alice", "pts/5", "fe80::1%eth0", []loginEvent{
+			{in, "pts/3", "alice", "fe80::1%eth0"},
+			{in, "pts/5", "alice", "today.example"},
+		}, false},
+		{"graphical login", "alice", "pts/5", ":1", []loginEvent{
+			{in, ":1", "alice", ":1"},
+			{in, "pts/5", "alice", "today.example"},
+		}, false},
 		{"own record on the terminal", "alice", "pts/0", "yesterday.example", alice, false},
 		{"new pane on an unused terminal", "alice", "pts/7", "yesterday.example", alice, false},
 		{"new pane on a terminal used and closed before", "alice", "pts/1", "yesterday.example", alice, false},
