@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -33,8 +35,8 @@ func TestResourceCollectorReturnsMetrics(t *testing.T) {
 }
 
 func TestSystemCollectorDoesNotNeedHelperPrograms(t *testing.T) {
-	// A job started by cron or launchd can have a short PATH. Without a helper
-	// program, only the fact that it provides may be missing.
+	// A job started by cron or launchd can have a short PATH. On a loaded
+	// machine a helper program can also be too slow.
 	t.Setenv("PATH", t.TempDir())
 	info, err := NewSystemCollector().CollectSystem(t.Context())
 	if err != nil {
@@ -46,6 +48,33 @@ func TestSystemCollectorDoesNotNeedHelperPrograms(t *testing.T) {
 	}
 	if info.Hostname != hostname || info.OS == "" || info.Uptime <= 0 || info.CurrentUser == "" {
 		t.Fatalf("facts are missing: %+v", info)
+	}
+	if !strings.ContainsAny(info.OS, "0123456789") {
+		t.Fatalf("the OS has no version: %q", info.OS)
+	}
+}
+
+func TestOSReleaseNamesTheOS(t *testing.T) {
+	defer func(path string) { osReleasePath = path }(osReleasePath)
+	osReleasePath = filepath.Join(t.TempDir(), "os-release")
+	otherName, otherVersion := osVersion(t.Context()) // without the file
+
+	tests := []struct{ content, name, version string }{
+		{"NAME=\"Ubuntu\"\nVERSION_ID=\"24.04\"\nPRETTY_NAME=\"Ubuntu 24.04.4 LTS\"\n", "Ubuntu 24.04.4 LTS", "24.04"},
+		{"PRETTY_NAME=\"NixOS 25.11 (Xantusia)\"\n", "NixOS 25.11 (Xantusia)", ""},
+		{"PRETTY_NAME=\"Kali GNU/Linux Rolling\"\nVERSION_ID=\"2026.4\"\n", "Kali GNU/Linux Rolling", "2026.4"},
+		// Neither names a version, so another source must.
+		{"PRETTY_NAME=\"Manjaro Linux\"\nBUILD_ID=rolling\n", "Manjaro Linux", otherVersion},
+		{"VERSION_ID=9\n", otherName, otherVersion},
+	}
+	for _, tt := range tests {
+		if err := os.WriteFile(osReleasePath, []byte(tt.content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		name, version := osVersion(t.Context())
+		if name != tt.name || version != tt.version {
+			t.Errorf("%q: got %q, %q, want %q, %q", tt.content, name, version, tt.name, tt.version)
+		}
 	}
 }
 

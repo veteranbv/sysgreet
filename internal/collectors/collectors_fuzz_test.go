@@ -76,10 +76,10 @@ func FuzzPlatformAndOSRelease(f *testing.F) {
 			osRelease = osRelease[:2048]
 		}
 
-		pretty := parseOSReleasePrettyName(osRelease)
+		pretty := osReleaseValue(osRelease, "PRETTY_NAME")
 		if strings.HasPrefix(pretty, "\"") || strings.HasSuffix(pretty, "\"") ||
 			strings.HasPrefix(pretty, "'") || strings.HasSuffix(pretty, "'") {
-			t.Fatalf("parseOSReleasePrettyName(%q) left outer quotes: %q", osRelease, pretty)
+			t.Fatalf("osReleaseValue(%q) left outer quotes: %q", osRelease, pretty)
 		}
 
 		tc := titleCase(platform)
