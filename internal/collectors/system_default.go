@@ -28,11 +28,7 @@ func (DefaultSystemCollector) CollectSystem(ctx context.Context) (SystemInfo, er
 	// the banner never shows.
 	hostname, err := os.Hostname()
 	recordError("hostname", err)
-	platform, _, version, err := host.PlatformInformationWithContext(ctx)
-	recordError("platform", err)
-	if platform == "" {
-		platform = runtime.GOOS
-	}
+	osName, version := osVersion(ctx)
 	uptime, err := uptimeSeconds(ctx)
 	recordError("uptime", err)
 
@@ -52,7 +48,7 @@ func (DefaultSystemCollector) CollectSystem(ctx context.Context) (SystemInfo, er
 
 	return SystemInfo{
 		Hostname:    hostname,
-		OS:          osName(platform, version),
+		OS:          osName,
 		OSVersion:   version,
 		Arch:        runtime.GOARCH,
 		Uptime:      time.Duration(uptime) * time.Second, //nolint:gosec // G115: Overflow protected above (capped at max int64)
@@ -63,29 +59,40 @@ func (DefaultSystemCollector) CollectSystem(ctx context.Context) (SystemInfo, er
 	}, nil
 }
 
-// osName returns a human name for the OS. On Linux the distribution's own
-// PRETTY_NAME ("Ubuntu 24.04.4 LTS") beats anything assembled from
-// gopsutil's ID fields.
-func osName(platform, version string) string {
-	if runtime.GOOS == "linux" {
-		if name := osReleasePrettyName("/etc/os-release"); name != "" {
-			return name
+// osReleasePath describes the Linux distribution. Tests replace it.
+var osReleasePath = "/etc/os-release"
+
+// osVersion returns a human name for the OS, and its version. gopsutil starts
+// a program for this on macOS and on some Linux distributions. One that takes
+// too long costs the whole section, so it is only asked if there is no other way.
+func osVersion(ctx context.Context) (name, version string) {
+	// The distribution's own name ("Ubuntu 24.04.4 LTS") beats anything
+	// assembled from gopsutil's ID fields.
+	if data, err := os.ReadFile(osReleasePath); err == nil {
+		name, version = osReleaseValue(data, "PRETTY_NAME"), osReleaseValue(data, "VERSION_ID")
+		if name != "" && (version != "" || strings.ContainsAny(name, "0123456789")) {
+			return name, version
 		}
 	}
-	return prettyPlatform(platform, version)
-}
 
-func osReleasePrettyName(path string) string {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return ""
+	platform := runtime.GOOS
+	if version = macOSVersion(); version == "" {
+		id, _, number, err := host.PlatformInformationWithContext(ctx)
+		recordError("platform", err)
+		version = number
+		if id != "" {
+			platform = id
+		}
 	}
-	return parseOSReleasePrettyName(data)
+	if name == "" {
+		name = prettyPlatform(platform, version)
+	}
+	return name, version
 }
 
-func parseOSReleasePrettyName(data []byte) string {
+func osReleaseValue(data []byte, key string) string {
 	for _, line := range strings.Split(string(data), "\n") {
-		if v, ok := strings.CutPrefix(strings.TrimSpace(line), "PRETTY_NAME="); ok {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(line), key+"="); ok {
 			return strings.Trim(v, `"'`)
 		}
 	}
