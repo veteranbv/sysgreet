@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"io"
 	"math"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -39,7 +40,8 @@ var (
 // to someone else, or switched says that username did not log in here
 // (sudo -i), the newest login is the answer. Any other shell with no open
 // login on its terminal (a tmux pane, a new terminal tab) belongs to the
-// user's newest login.
+// user's newest login. Some terminal programs write a record for each window;
+// that is not a login.
 func scanWtmp(r io.ReadSeeker, layout utmpLayout, username, tty string, switched bool) (*LastLoginInfo, error) {
 	if username == "" || layout.size <= 0 {
 		return nil, nil
@@ -49,11 +51,11 @@ func scanWtmp(r io.ReadSeeker, layout utmpLayout, username, tty string, switched
 		return nil, err
 	}
 	end := len(buf)
-	if at := openLogin(buf, layout, tty); at >= 0 {
-		if cString(buf[at+44:at+76]) == username {
-			end = at
-		}
-	} else if !switched {
+	switch at := openRecord(buf, layout, tty); {
+	case at >= 0 && cString(buf[at+44:at+76]) != username:
+	case at >= 0 && !isWindow(buf[at:]):
+		end = at
+	case !switched:
 		end = max(0, newestLogin(buf, layout, username))
 	}
 	at := newestLogin(buf[:end], layout, username)
@@ -92,9 +94,9 @@ func readWtmpTail(r io.ReadSeeker, layout utmpLayout) ([]byte, error) {
 	return buf[:len(buf)-len(buf)%layout.size], nil
 }
 
-// openLogin returns the offset of the login that is still open on tty, or -1.
-// A logout on tty closes it, and a reboot closes every login.
-func openLogin(buf []byte, layout utmpLayout, tty string) int {
+// openRecord returns the offset of the login or window that is still open on
+// tty, or -1. A logout on tty closes it, and a reboot closes all of them.
+func openRecord(buf []byte, layout utmpLayout, tty string) int {
 	if tty == "" {
 		return -1
 	}
@@ -119,11 +121,25 @@ func openLogin(buf []byte, layout utmpLayout, tty string) int {
 // newestLogin returns the offset of the newest login by username, or -1.
 func newestLogin(buf []byte, layout utmpLayout, username string) int {
 	for off := len(buf) - layout.size; off >= 0; off -= layout.size {
-		if binary.NativeEndian.Uint16(buf[off:]) == utmpUserProc && cString(buf[off+44:off+76]) == username {
+		if binary.NativeEndian.Uint16(buf[off:]) == utmpUserProc && cString(buf[off+44:off+76]) == username && !isWindow(buf[off:]) {
 			return off
 		}
 	}
 	return -1
+}
+
+// isWindow tells the window of a terminal program from a login. tmux, screen,
+// mosh and some desktop terminals add a record for each terminal they open,
+// with something in the host field that is neither a name nor an address:
+// "tmux(812).%3", ":pts/0:S.1", "203.0.113.9 via mosh [812]" or ":0".
+func isWindow(rec []byte) bool {
+	if !strings.HasPrefix(cString(rec[8:40]), "pts/") {
+		// A graphical login has the host ":0" too, but on ":0" or "tty2".
+		return false
+	}
+	host := cString(rec[76:332])
+	_, err := netip.ParseAddr(host)
+	return err != nil && strings.ContainsAny(host, ":( ")
 }
 
 func loginFrom(rec []byte, layout utmpLayout) *LastLoginInfo {

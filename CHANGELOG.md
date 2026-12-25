@@ -5,6 +5,7 @@
 ### Fixed
 
 - **Uptime in LXC containers** - The banner showed the uptime of the machine that runs the container, for example 40 days in a container that had just started. It now reads `/proc/uptime`, as `uptime` does, and shows the container's own.
+- **"Last login" is no longer a tmux pane or a mosh session** - tmux, screen, mosh and some desktop terminals add their windows to the login history on many systems (tmux on Debian 12, Ubuntu 24.04, Fedora and Arch). The banner then said `14h ago from tmux(812).%3`, or `just now from mosh [812]` in every mosh session. It now skips those records and shows the login before this one.
 
 ## v1.3.2
 

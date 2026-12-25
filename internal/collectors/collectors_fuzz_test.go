@@ -177,7 +177,7 @@ func FuzzScanWtmp(f *testing.F) {
 			}
 		}
 		need := 2
-		if at := openLogin(aligned, layout, tty); at >= 0 && cString(aligned[at+44:at+76]) != username || at < 0 && switched {
+		if at := openRecord(aligned, layout, tty); at >= 0 && cString(aligned[at+44:at+76]) != username || at < 0 && switched {
 			need = 1
 		}
 		if matches < need && got != nil {
