@@ -70,13 +70,13 @@ func chooseWidth(cols int, isTerminal bool) int {
 }
 
 // DetectProfile determines the color capability of out. Precedence:
-// explicit disable, then NO_COLOR (https://no-color.org), then TERM=dumb,
-// then whether out is a terminal at all, then COLORTERM for truecolor.
+// explicit disable, then NO_COLOR (https://no-color.org) unless it is empty,
+// then TERM=dumb, then whether out is a terminal at all, then COLORTERM for truecolor.
 func DetectProfile(out *os.File, disableColor bool) Profile {
 	if disableColor {
 		return ProfileNoColor
 	}
-	if _, ok := os.LookupEnv("NO_COLOR"); ok {
+	if os.Getenv("NO_COLOR") != "" {
 		return ProfileNoColor
 	}
 	if os.Getenv("TERM") == "dumb" {

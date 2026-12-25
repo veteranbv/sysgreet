@@ -355,6 +355,33 @@ func TestBinaryTextModeHonorsConfigFont(t *testing.T) {
 	}
 }
 
+func TestBinaryNamesIgnoredWords(t *testing.T) {
+	binaryPath := buildTestBinary(t, t.TempDir())
+	config := filepath.Join(t.TempDir(), "config.yaml")
+	tests := []struct {
+		args []string
+		word string
+	}{
+		{[]string{"--text", "Tea", "Pot", "--no-color"}, `"Pot"`},
+		{[]string{"--text", "Tea Pot"}, ""},
+		{[]string{"--demo", "x\ny"}, `"x\ny"`},
+		{[]string{"--config", config, "--init-config", "keep"}, `"keep"`},
+		{[]string{"--disable", "now"}, ""}, // stays silent
+	}
+	for _, tt := range tests {
+		var stderr bytes.Buffer
+		cmd := exec.Command(binaryPath, tt.args...)
+		cmd.Stderr = &stderr
+		if err := cmd.Run(); err != nil {
+			t.Fatalf("%q: %v", tt.args, err)
+		}
+		line, _, _ := strings.Cut(stderr.String(), "\n")
+		if got := strings.Contains(line, "ignoring"); got != (tt.word != "") || !strings.Contains(line, tt.word) {
+			t.Errorf("%q: want a warning about %s, got %q", tt.args, tt.word, stderr.String())
+		}
+	}
+}
+
 func TestBinaryNoColorFlag(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping binary build in short mode")

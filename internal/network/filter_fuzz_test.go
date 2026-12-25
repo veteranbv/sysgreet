@@ -3,6 +3,7 @@ package network
 import (
 	"net"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -71,7 +72,7 @@ func FuzzSelectAddresses(f *testing.F) {
 			if isVirtual(gnet.InterfaceStat{Name: a.Interface}) {
 				t.Fatalf("additional[%d] includes virtual interface %q", i, a.Interface)
 			}
-			if strings.HasPrefix(strings.ToLower(a.Interface), "lo") {
+			if !slices.ContainsFunc(stats, func(s gnet.InterfaceStat) bool { return s.Name == a.Interface && !isLoopback(s) }) {
 				t.Fatalf("additional[%d] includes loopback interface %q", i, a.Interface)
 			}
 			if i > 0 && rankInterface(additional[i-1].Interface) > rankInterface(a.Interface) {

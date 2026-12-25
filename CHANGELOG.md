@@ -7,6 +7,7 @@
 - **Uptime in LXC containers** - The banner showed the uptime of the machine that runs the container, for example 40 days in a container that had just started. It now reads `/proc/uptime`, as `uptime` does, and shows the container's own.
 - **"Last login" is no longer a tmux pane or a mosh session** - tmux, screen, mosh and some desktop terminals add their windows to the login history on many systems (tmux on Debian 12, Ubuntu 24.04, Fedora and Arch). The banner then said `14h ago from tmux(812).%3`, or `just now from mosh [812]` in every mosh session. It now skips those records and shows the login before this one.
 - **A slow helper program no longer costs the System section** - sysgreet started `sw_vers` on a Mac, and `lsb_release` on Debian and its relatives, to learn the OS version. When that took too long, the OS line, uptime, user and time were all missing. On a Mac it now asks the kernel, and on Linux it reads `/etc/os-release`. Kali now shows its version instead of `kali-rolling`.
+- **Small display fixes** - On Windows, a connection named `Local Area Connection` was taken for the loopback interface, because its name starts with `lo`, and was not listed. An empty `NO_COLOR` no longer turns colors off, as [no-color.org](https://no-color.org) asks. `sysgreet --text Tea Pot` drew only `TEA` without a word; it now says that text with spaces needs quotes.
 
 ## v1.3.2
 
