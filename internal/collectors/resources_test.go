@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -49,8 +50,9 @@ func TestSystemCollectorDoesNotNeedHelperPrograms(t *testing.T) {
 	if info.Hostname != hostname || info.OS == "" || info.Uptime <= 0 || info.CurrentUser == "" {
 		t.Fatalf("facts are missing: %+v", info)
 	}
-	if !strings.ContainsAny(info.OS, "0123456789") {
-		t.Fatalf("the OS has no version: %q", info.OS)
+	// Some Linux distributions, such as Arch, have no version.
+	if runtime.GOOS == "darwin" && !strings.ContainsAny(info.OS, "0123456789") {
+		t.Fatalf("macOS has no version: %q", info.OS)
 	}
 }
 
