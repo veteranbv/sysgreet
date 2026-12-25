@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Uptime in LXC containers** - The banner showed the uptime of the machine that runs the container, for example 40 days in a container that had just started. It now reads `/proc/uptime`, as `uptime` does, and shows the container's own.
+
 ## v1.3.2
 
 ### Fixed
