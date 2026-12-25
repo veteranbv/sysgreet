@@ -63,6 +63,20 @@ func TestSelectAddresses_OneAddressPerInterface(t *testing.T) {
 	}
 }
 
+func TestSelectAddresses_LoopbackIsNotAName(t *testing.T) {
+	loopback := iface("lo", "127.0.0.1/8", "192.0.2.53/32") // an address that is routed to this host
+	loopback.Flags = append(loopback.Flags, "loopback")
+	stats := []gnet.InterfaceStat{
+		loopback,
+		iface("Wi-Fi", "192.168.1.42/24"),
+		iface("Local Area Connection", "10.0.0.5/24"), // on Windows
+	}
+	_, rest, _ := selectAddresses(stats, net.ParseIP("192.168.1.42"), 3)
+	if len(rest) != 1 || rest[0].Interface != "Local Area Connection" {
+		t.Fatalf("want the wired connection and not the loopback interface, got %+v", rest)
+	}
+}
+
 func TestSelectAddresses_IPv6OnlyHost(t *testing.T) {
 	stats := []gnet.InterfaceStat{
 		iface("eth0", "fe80::1/64", "2001:db8::42/64"),

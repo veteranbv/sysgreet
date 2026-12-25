@@ -147,7 +147,7 @@ func isLoopback(stat gnet.InterfaceStat) bool {
 			return true
 		}
 	}
-	return strings.HasPrefix(strings.ToLower(stat.Name), "lo")
+	return false
 }
 
 func isVirtual(stat gnet.InterfaceStat) bool {

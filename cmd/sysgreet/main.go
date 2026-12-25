@@ -42,6 +42,8 @@ func run() error {
 		return err
 	}
 
+	warnIgnored(settings.Words)
+
 	renderer, err := ascii.NewRenderer()
 	if err != nil {
 		return err
@@ -105,6 +107,7 @@ func runUtilityMode(ctx context.Context, settings runSettings) (bool, error) {
 		}
 		return true, nil
 	case settings.InitConfig:
+		warnIgnored(settings.Words)
 		return true, initConfig(ctx, settings)
 	case settings.Disable || envTrue("SYSGREET_DISABLE"):
 		// Silences output, never an explicit command like --init-config.
@@ -118,6 +121,14 @@ func runUtilityMode(ctx context.Context, settings runSettings) (bool, error) {
 		return true, nil
 	}
 	return false, nil
+}
+
+// warnIgnored names the first word that is not a flag. The flags end there, so
+// `--text Tea Pot --no-color` draws only TEA, and in color.
+func warnIgnored(words []string) {
+	if len(words) > 0 {
+		fmt.Fprintf(os.Stderr, "sysgreet: ignoring everything from %q on; text with spaces needs quotes\n", words[0])
+	}
 }
 
 // loadConfig never fails: a broken config file costs a one-line warning,
@@ -161,6 +172,7 @@ type runSettings struct {
 	NoColor    bool
 	Text       string
 	Version    bool
+	Words      []string // whatever follows the flags
 }
 
 func parseFlags() runSettings {
@@ -209,6 +221,7 @@ func parseFlags() runSettings {
 		NoColor:    *noColor,
 		Text:       *text,
 		Version:    *showVersion,
+		Words:      flag.Args(),
 	}
 }
 

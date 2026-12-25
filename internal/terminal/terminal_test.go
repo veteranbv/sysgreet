@@ -40,6 +40,7 @@ func TestDetectProfileOnTerminal(t *testing.T) {
 		{"truecolor terminal", map[string]string{"TERM": "xterm", "COLORTERM": "truecolor"}, false, ProfileTrueColor},
 		{"explicit disable", map[string]string{"TERM": "xterm"}, true, ProfileNoColor},
 		{"NO_COLOR", map[string]string{"TERM": "xterm", "NO_COLOR": "1"}, false, ProfileNoColor},
+		{"empty NO_COLOR", map[string]string{"TERM": "xterm", "NO_COLOR": ""}, false, ProfileANSI},
 		{"dumb terminal", map[string]string{"TERM": "dumb"}, false, ProfileNoColor},
 	}
 	for _, tt := range tests {
