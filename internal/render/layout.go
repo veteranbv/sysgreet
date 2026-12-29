@@ -57,7 +57,7 @@ func (r Renderer) Render(out banner.Output, cfg config.Config) string {
 	if len(out.Header.Lines) > 0 {
 		lines = append(lines, "")
 		for _, line := range out.Header.Lines {
-			lines = append(lines, terminal.Dim(r.profile, r.clip(line, 0)))
+			lines = append(lines, terminal.Dim(r.profile, r.clip(terminal.Strip(line), 0)))
 		}
 	}
 	if body := r.renderBody(orderSections(out.Sections, cfg.Layout.Sections)); len(body) > 0 {
@@ -81,22 +81,24 @@ func accentColor(cfg config.Config) string {
 // renderCompact emits a single pipe-separated line using the plain hostname
 // rather than the multi-line art.
 func (r Renderer) renderCompact(out banner.Output, cfg config.Config) string {
-	parts := []string{strings.ToUpper(out.Header.Hostname)}
+	parts := []string{strings.ToUpper(terminal.Strip(out.Header.Hostname))}
 	for _, line := range out.Header.Lines {
 		// The full-hostname fallback line exists to supplement shortened
 		// art; compact output already leads with the full name.
 		if line == out.Header.Hostname {
 			continue
 		}
-		parts = append(parts, line)
+		parts = append(parts, terminal.Strip(line))
 	}
 	sections := orderSections(out.Sections, cfg.Layout.Sections)
 	for _, section := range sections {
 		if len(section.Lines) == 0 {
 			continue
 		}
-		parts = append(parts, section.Title)
-		parts = append(parts, section.Lines...)
+		parts = append(parts, terminal.Strip(section.Title))
+		for _, line := range section.Lines {
+			parts = append(parts, terminal.Strip(line))
+		}
 	}
 	return r.clip(strings.Join(parts, " | "), 0)
 }

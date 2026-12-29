@@ -2,6 +2,7 @@ package render
 
 import (
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/veteranbv/sysgreet/internal/banner"
@@ -36,6 +37,15 @@ type block struct {
 }
 
 func newBlock(s banner.Section) block {
+	// Measure and render the same plain text without changing the caller's items.
+	s.Title = terminal.Strip(s.Title)
+	s.Items = slices.Clone(s.Items)
+	for i := range s.Items {
+		it := &s.Items[i]
+		it.Label = terminal.Strip(it.Label)
+		it.Value = terminal.Strip(it.Value)
+		it.Detail = terminal.Strip(it.Detail)
+	}
 	b := block{section: s}
 	for _, it := range s.Items {
 		b.labelW = max(b.labelW, terminal.DisplayWidth(it.Label))
