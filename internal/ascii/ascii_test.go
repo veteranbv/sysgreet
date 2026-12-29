@@ -403,3 +403,19 @@ func TestRendererChangesTheFontOnlyForAMissingCharacter(t *testing.T) {
 		}
 	}
 }
+
+func TestPlainHeaderStripsControls(t *testing.T) {
+	r := mustRenderer(t)
+	opts := RenderOptions{Profile: terminal.ProfileANSI, Color: "cyan", Uppercase: true}
+	got, err := r.Render("h\x1b]title\a\x1bPdata\x1b\\\u009b2J\u009dtitle\u009c\b\a\x9dhidden\x9c\r\n界", opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := r.plainHeader("H 界", "H 界", opts)
+	if got.Text != want.Text || got.Width != want.Width || !strings.Contains(got.Text, "H 界") {
+		t.Fatalf("got %q, want %q", got.Text, want.Text)
+	}
+	if label := sanitizePlainLabel("\x1b]title\a\b"); label != "sysgreet" {
+		t.Fatalf("empty label fallback = %q", label)
+	}
+}

@@ -4,7 +4,10 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
+	"unicode"
+	"unicode/utf8"
 )
 
 // pipeFile returns a non-terminal file for detection tests.
@@ -209,6 +212,8 @@ func TestDisplayWidth(t *testing.T) {
 		{"日本語", 6},
 		{"héllo", 5},
 		{"user-日本", 9},
+		{"\x1c0", 1},
+		{"\u009dtitle\a界", 2},
 	}
 	for _, tt := range tests {
 		if got := DisplayWidth(tt.in); got != tt.want {
@@ -249,6 +254,7 @@ func TestClip(t *testing.T) {
 		want  string
 	}{
 		{"hello", 10, "hello"},
+		{"\u009dtitle\ahello", 4, "hel…"},
 		{"hello", 5, "hello"},
 		{"hello", 4, "hel…"},
 		{"hello", 1, "…"},
@@ -265,4 +271,42 @@ func TestClip(t *testing.T) {
 			t.Errorf("Clip(%q, %d) = %q occupies %d columns", tt.in, tt.width, got, DisplayWidth(got))
 		}
 	}
+}
+
+func TestStripControls(t *testing.T) {
+	for _, seq := range []string{
+		"\x1b]0;title\a", "\x1b]link\x1b\\", "\x1bPdata\x1b\\",
+		"\x1b_hidden\u009c", "\x1b^hidden\x1b\\", "\x1bXhidden\x1b\\",
+		"\u009b2J", "\u009dtitle\u009c", "\u0090data\a", "\u0098data\u009c",
+		"\u009edata\a", "\u009fdata\a", "\x9b31m", "\x9dtitle\x9c",
+		"\x1b7", "\x1b(B", "\x00\b\a\r\n\t\x1f\x7f\u0080\u0085",
+	} {
+		if got := Strip("東" + seq + "🛜é"); got != "東🛜é" {
+			t.Errorf("sequence %q left %q", seq, got)
+		}
+	}
+	for _, seq := range []string{"\x1b]title", "\u0090data", "\x1b[31", "\x1b"} {
+		if got := Strip("ok" + seq); got != "ok" {
+			t.Errorf("incomplete %q left %q", seq, got)
+		}
+	}
+}
+
+func FuzzSanitize(f *testing.F) {
+	for _, seed := range []string{"世界", "\x1b]title\a", "\u009b2J\b", "\x90data\x9c", "\xff"} {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, input string) {
+		got := Strip(input)
+		if !utf8.ValidString(got) || strings.IndexFunc(got, unicode.IsControl) >= 0 {
+			t.Fatalf("unsafe output %q", got)
+		}
+		// Keep terminators out of the generated payload so the entire
+		// string must disappear, including any printable fragments.
+		for _, start := range []string{"\x1b]", "\x1bP", "\u009d", "\u0090"} {
+			if result := Strip("a" + start + "payload" + got + "\x1b\\b"); result != "ab" {
+				t.Fatalf("control string leaked into %q", result)
+			}
+		}
+	})
 }

@@ -94,17 +94,16 @@ func (r *Renderer) Render(text string, opts RenderOptions) (Art, error) {
 	if text == "" {
 		text = "sysgreet"
 	}
-	if opts.Uppercase {
-		text = strings.ToUpper(text)
-	}
-
 	// FIGlet fonts cover at most printable ASCII; rendering anything else
 	// would silently drop characters, so such text goes straight to the
-	// plain header, which preserves it verbatim.
+	// plain header, which strips controls before case conversion.
 	if !fontRenderable(text) {
 		return r.plainHeader(text, text, opts), nil
 	}
 
+	if opts.Uppercase {
+		text = strings.ToUpper(text)
+	}
 	texts := []string{text}
 	if opts.ShortenDomain {
 		if short := shortName(text); short != text {
@@ -257,6 +256,9 @@ func (r *Renderer) plainHeader(name, fullText string, opts RenderOptions) Art {
 
 	shortened := name != fullText
 	label := sanitizePlainLabel(name)
+	if opts.Uppercase {
+		label = strings.ToUpper(label)
+	}
 	if avail > 0 {
 		label = terminal.Clip(label, avail)
 	}
@@ -292,9 +294,8 @@ func (r *Renderer) plainHeader(name, fullText string, opts RenderOptions) Art {
 }
 
 func sanitizePlainLabel(s string) string {
-	s = terminal.Strip(s)
 	s = strings.NewReplacer("\r\n", " ", "\r", " ", "\n", " ").Replace(s)
-	s = strings.TrimSpace(s)
+	s = strings.TrimSpace(terminal.Strip(s))
 	if s == "" {
 		return "sysgreet"
 	}

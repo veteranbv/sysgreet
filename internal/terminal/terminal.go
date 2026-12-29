@@ -8,6 +8,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/term"
 )
@@ -194,9 +196,10 @@ func RuneWidth(r rune) int {
 // DisplayWidth returns the terminal column count of s. ANSI escape
 // sequences do not count.
 func DisplayWidth(s string) int {
-	if strings.IndexByte(s, '\033') >= 0 {
-		s = Strip(s)
-	}
+	return plainWidth(Strip(s))
+}
+
+func plainWidth(s string) int {
 	width := 0
 	for _, r := range s {
 		width += RuneWidth(r)
@@ -212,11 +215,8 @@ func Clip(s string, width int) string {
 	if width <= 0 {
 		return s
 	}
-	visible := s
-	if strings.IndexByte(s, '\033') >= 0 {
-		visible = Strip(s)
-	}
-	if DisplayWidth(visible) <= width {
+	visible := Strip(s)
+	if plainWidth(visible) <= width {
 		return s
 	}
 	if width == 1 {
@@ -233,35 +233,67 @@ func Clip(s string, width int) string {
 	return visible
 }
 
-// Strip removes ANSI escape sequences from a string.
+// Strip returns single-line text without terminal sequences or control characters.
 func Strip(input string) string {
+	if strings.IndexFunc(input, func(r rune) bool { return unicode.IsControl(r) || r == utf8.RuneError }) < 0 {
+		return input
+	}
+
+	runes := terminalRunes(input)
 	var b strings.Builder
-	runes := []rune(input)
 	for i := 0; i < len(runes); {
-		if runes[i] == '\033' {
-			i = skipEscape(runes, i+1)
-			continue
-		}
-		b.WriteRune(runes[i])
+		r := runes[i]
 		i++
+		// ESC @ through ESC _ are the 7-bit forms of C1 controls.
+		if r == '\x1b' {
+			if i == len(runes) || runes[i] < '@' || runes[i] > '_' {
+				i = skipRange(runes, i, 0x20, 0x2f)
+				if i < len(runes) && runes[i] >= 0x30 && runes[i] <= 0x7e {
+					i++
+				}
+				continue
+			}
+			r = runes[i] + 0x40
+			i++
+		}
+		switch r {
+		case 0x9b: // CSI
+			i = skipCSI(runes, i)
+		case 0x90, 0x98, 0x9d, 0x9e, 0x9f: // DCS, SOS, OSC, PM, APC
+			i = skipControlString(runes, i)
+		default:
+			if !unicode.IsControl(r) {
+				b.WriteRune(r)
+			}
+		}
 	}
 	return b.String()
 }
 
-// skipEscape advances past an ANSI escape sequence starting right after ESC.
-// Incomplete sequences stop before any following ESC so adjacent resets are
-// still parsed as escape sequences rather than leaked as literal text.
-func skipEscape(runes []rune, i int) int {
-	if i >= len(runes) {
-		return i
+func terminalRunes(input string) []rune {
+	// Recognize standalone C1 bytes only at rune boundaries. The same
+	// bytes inside a valid UTF-8 character are part of that character.
+	runes := make([]rune, 0, len(input))
+	for i, r := range input {
+		if r == utf8.RuneError && input[i] >= 0x80 && input[i] <= 0x9f {
+			r = rune(input[i])
+		}
+		runes = append(runes, r)
 	}
-	if runes[i] == '[' {
-		return skipCSI(runes, i+1)
-	}
-	// Non-CSI escape: ESC [0x20-0x2F]* [0x30-0x7E]
-	i = skipRange(runes, i, 0x20, 0x2F)
-	if i < len(runes) && runes[i] >= 0x30 && runes[i] <= 0x7E {
-		return i + 1
+	return runes
+}
+
+// Discard through BEL or ST. An unterminated string consumes the rest of the field.
+func skipControlString(runes []rune, i int) int {
+	for ; i < len(runes); i++ {
+		switch runes[i] {
+		case '\a', 0x9c:
+			return i + 1
+		case '\x1b':
+			if i+1 < len(runes) && runes[i+1] == '\\' {
+				return i + 2
+			}
+		}
 	}
 	return i
 }

@@ -319,3 +319,27 @@ func TestApplyConfig(t *testing.T) {
 		t.Errorf("empty config should leave env unchanged: %+v", untouched)
 	}
 }
+
+func TestRenderStripsCollectorControls(t *testing.T) {
+	output := func(seq string) banner.Output {
+		return banner.Output{
+			Header: banner.Header{Hostname: "host" + seq, Art: "\x1b[36mART\x1b[0m", Lines: []string{"OS" + seq}},
+			Sections: []banner.Section{section("system", "System"+seq,
+				banner.Item{Label: "CPU" + seq, Value: "50%" + seq, Detail: "核" + seq, Meter: frac(.5), Level: banner.LevelWarn})},
+		}
+	}
+	for _, compact := range []bool{false, true} {
+		var cfg config.Config
+		cfg.Layout.Compact = compact
+		for _, width := range []int{0, 4, 24, 200} {
+			for _, profile := range []terminal.Profile{terminal.ProfileNoColor, terminal.ProfileANSI} {
+				r := NewRenderer(terminal.Env{Width: width, Profile: profile})
+				want := r.Render(output(""), cfg)
+				got := r.Render(output("\x1b]title\a\x1bPdata\x1b\\\u009b2J\u009dtitle\u009c\b\a\r\n\x1b[31m"), cfg)
+				if got != want {
+					t.Errorf("compact=%v width=%d profile=%v got %q, want %q", compact, width, profile, got, want)
+				}
+			}
+		}
+	}
+}
