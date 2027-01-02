@@ -12,7 +12,7 @@ require golang.org/x/term v0.49.0
 
 require (
 	github.com/ebitengine/purego v0.11.3 // indirect
-	github.com/shirou/gopsutil/v4 v4.26.11
+	github.com/shirou/gopsutil/v4 v4.26.12
 )
 
 require (
